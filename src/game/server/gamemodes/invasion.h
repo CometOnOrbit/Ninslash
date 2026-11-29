@@ -163,6 +163,7 @@ class CGameControllerInvasion : public IGameController
 #if defined(CONF_DEBUG)
 	void DebugBossEncounter() { ChangeQuest(QUEST_KILL_BOSS, 0.1f); }
 	void DebugBossState(char *pBuffer, int Size);
+	void DebugMakeFlailBrute(class CCharacter *pBot);
 #endif
 	CGameControllerInvasion(class CGameContext *pGameServer);
 	virtual ~CGameControllerInvasion();

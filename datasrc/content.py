@@ -1377,3 +1377,10 @@ container.weapons.id.Add(weapon)
 
 # Overseer Core shield-node visual (boss FX, not a mission objective).
 container.sprites.Add(Sprite("pve_shield_relay", set_pve_shield_relay, 0, 0, 1, 1))
+
+# Flail: icon plus the parts the client chains together (art: design/flail/build_flail.py).
+container.sprites.Add(Sprite("weapon_flail", set_weapons, 0, 32, 4, 4))
+container.sprites.Add(Sprite("flail_handle", set_weapons, 4, 32, 3, 1))
+container.sprites.Add(Sprite("flail_ball", set_weapons, 8, 32, 2, 2))
+container.sprites.Add(Sprite("flail_link", set_weapons, 10, 32, 1, 1))
+container.sprites.Add(Sprite("flail_link_side", set_weapons, 11, 32, 1, 1))

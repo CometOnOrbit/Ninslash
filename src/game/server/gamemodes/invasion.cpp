@@ -37,6 +37,25 @@ static const int INV_FINAL_ATTEMPT = 6;
 static const int INV_FORCE_FLOOR_ONE = 7;
 static const int INV_REACTOR_DEFEND_MIN_SECONDS = 10;
 static const int INV_REACTOR_DEFEND_MAX_SECONDS = 60;
+static const float FLAIL_BRUTE_CHANCE = 0.12f;
+
+// Iron helmet, plates and a horn over the wave's own skin tone, so the flail carrier reads as its
+// own threat whichever wave it joins.
+static void ApplyFlailBruteSkin(CCharacter *pChr)
+{
+	CAISkin &Skin = pChr->m_AISkin;
+	str_copy(Skin.m_aName, "Flail Brute", sizeof(Skin.m_aName));
+	str_copy(Skin.m_aHead, "robo", sizeof(Skin.m_aHead));
+	str_copy(Skin.m_aBody, "plated", sizeof(Skin.m_aBody));
+	str_copy(Skin.m_aHand, "robo", sizeof(Skin.m_aHand));
+	str_copy(Skin.m_aFoot, "robo", sizeof(Skin.m_aFoot));
+	str_copy(Skin.m_aTopper, "horn", sizeof(Skin.m_aTopper));
+	str_copy(Skin.m_aEye, "robo3", sizeof(Skin.m_aEye));
+	Skin.m_ColorBody = (10 << 16) | (70 << 8) | 90;
+	Skin.m_ColorTopper = (24 << 16) | (150 << 8) | 170;
+	Skin.m_ColorFoot = (0 << 16) | (0 << 8) | 70;
+	pChr->SetAISkin();
+}
 
 enum EInvasionMapTemplate
 {
@@ -774,7 +793,12 @@ void CGameControllerInvasion::OnCharacterSpawn(CCharacter *pChr, bool RequestAI)
 			bool UseElite = m_EliteWave && frandom() < 0.45f;
 			if(!UseElite && g_Config.m_SvMapGenLevel > 15 && frandom() < 0.15f)
 				UseElite = frandom() < 0.45f;
-			const EInvasionSkinId Profile = InvasionSkinForWave(m_QuestWaveType, Level, UseElite);
+			EInvasionSkinId Profile = InvasionSkinForWave(m_QuestWaveType, Level, UseElite);
+			if(!UseElite && g_Config.m_SvMapGenLevel >= 2 && frandom() < FLAIL_BRUTE_CHANCE)
+			{
+				Profile = INVASION_SKIN_FLAIL_BRUTE;
+				ApplyFlailBruteSkin(pChr);
+			}
 			pChr->m_pAI = new CInvasionAI(GameServer(), pChr, Level, Profile);
 
 			pChr->m_IsBot = true;
@@ -2218,5 +2242,17 @@ void CGameControllerInvasion::DebugBossState(char *pBuffer, int Size)
 	str_format(pBuffer, Size, "quest=%d completed=%d bosses=%d gold0=%d gold1=%d", m_Quest, m_QuestsCompleted, CountBossesAlive(),
 		GameServer()->m_apPlayers[0] ? GameServer()->m_apPlayers[0]->GetGold() : -1,
 		GameServer()->m_apPlayers[1] ? GameServer()->m_apPlayers[1]->GetGold() : -1);
+}
+
+void CGameControllerInvasion::DebugMakeFlailBrute(CCharacter *pBot)
+{
+	CWeapon *pActive = pBot->GetWeapon();
+	pBot->ReleaseWeapons();
+	if(pActive)
+		pActive->Clear();
+	delete pBot->m_pAI;
+	ApplyFlailBruteSkin(pBot);
+	pBot->m_pAI = new CInvasionAI(GameServer(), pBot, 3, INVASION_SKIN_FLAIL_BRUTE);
+	pBot->m_pAI->OnCharacterSpawn(pBot);
 }
 #endif

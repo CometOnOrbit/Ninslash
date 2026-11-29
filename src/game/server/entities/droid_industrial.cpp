@@ -5,7 +5,10 @@
 #include "droid_stormseraph.h"
 #include "droid_siegemonolith.h"
 #include "droid_mechworm.h"
+#include "pickup.h"
+#include "weapon.h"
 #include <game/server/bosspool.h>
+#include <game/server/gamemodes/invasion.h>
 #include <engine/shared/config.h>
 #include <game/industrial_boss_sockets.h>
 #include <game/server/gamecontext.h>
@@ -820,5 +823,96 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 		},
 		pGame,
 		"DEBUG ONLY: inspect actual industrial entities and connected players");
+	pGame->Console()->Register(
+		"ib_test_flail",
+		"ii",
+		CFGFLAG_SERVER,
+		[](IConsole::IResult *R, void *U)
+		{
+			auto *G = static_cast<CGameContext *>(U);
+			auto *pInvasion = dynamic_cast<CGameControllerInvasion *>(G->m_pController);
+			const int Mode = R->GetInteger(0), CID = R->GetInteger(1);
+			CCharacter *C = CID >= 0 && CID < MAX_CLIENTS ? G->GetPlayerChar(CID) : 0;
+			if(!g_Config.m_Debug || !pInvasion || !C)
+				return;
+			const WeaponDefinitionId FlailId = CWeaponCatalog::Static(SW_FLAIL).m_DefinitionId;
+			auto IsFlail = [FlailId](CWeapon *W) { return W && W->GetWeaponSpec().m_DefinitionId == FlailId; };
+			char Buf[256];
+			if(Mode == 0)
+			{
+				// The nearest live bot becomes a flail brute and is set down in front of the client.
+				CCharacter *pBot = 0;
+				for(auto *E = static_cast<CCharacter *>(G->m_World.FindFirst(CGameWorld::ENTTYPE_CHARACTER)); E;
+					E = static_cast<CCharacter *>(E->TypeNext()))
+					if(E->m_IsBot && E->IsAlive() && E->m_pAI &&
+					   (!pBot || distance(E->m_Pos, C->m_Pos) < distance(pBot->m_Pos, C->m_Pos)))
+						pBot = E;
+				if(!pBot)
+				{
+					G->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "ib_test", "flail no bot");
+					return;
+				}
+				pInvasion->DebugMakeFlailBrute(pBot);
+				vec2 Probes[5];
+				for(int i = 0; i < 5; i++)
+					Probes[i] = C->m_Pos + vec2((i - 2) * 220.f, 0);
+				vec2 Safe;
+				if(FindBossSpawnPosition(&G->m_World, Probes, 5, 0, &Safe))
+				{
+					pBot->Teleport(Safe);
+					if(!G->Collision()->TestBox(Safe + vec2(280, 0), vec2(28, 56)))
+						C->Teleport(Safe + vec2(280, 0));
+				}
+			}
+			else if(Mode == 1)
+			{
+				for(auto *E = static_cast<CCharacter *>(G->m_World.FindFirst(CGameWorld::ENTTYPE_CHARACTER)); E;
+					E = static_cast<CCharacter *>(E->TypeNext()))
+					if(E->m_IsBot && E->IsAlive() && IsFlail(E->GetWeapon()))
+						E->TakeDamage(CAttackSource::PlayerWeapon(CID, CWeaponCatalog::Static(SW_GUN1)), 100000, vec2(0, 0), E->m_Pos);
+			}
+			else if(Mode == 2)
+			{
+				for(auto *E = static_cast<CPickup *>(G->m_World.FindFirst(CGameWorld::ENTTYPE_PICKUP)); E;
+					E = static_cast<CPickup *>(E->TypeNext()))
+					if(IsFlail(E->m_pWeapon))
+					{
+						C->Teleport(E->m_Pos + vec2(0, -8));
+						break;
+					}
+			}
+			else if(Mode == 3)
+			{
+				for(int Slot = 0; Slot < 4; Slot++)
+					if(IsFlail(C->GetWeapon(Slot)))
+					{
+						C->m_WeaponSlot = C->m_WantedSlot = Slot;
+						C->m_ForceCoreSend = true;
+					}
+			}
+			for(auto *E = static_cast<CCharacter *>(G->m_World.FindFirst(CGameWorld::ENTTYPE_CHARACTER)); E;
+				E = static_cast<CCharacter *>(E->TypeNext()))
+				if(E->m_IsBot && E->IsAlive() && IsFlail(E->GetWeapon()))
+				{
+					str_format(Buf, sizeof(Buf), "flailbrute hp=%d charge=%d pos=%.0f,%.0f", E->m_HiddenHealth,
+						E->GetWeapon()->GetCharge(), E->m_Pos.x, E->m_Pos.y);
+					G->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "ib_test", Buf);
+				}
+			for(auto *E = static_cast<CPickup *>(G->m_World.FindFirst(CGameWorld::ENTTYPE_PICKUP)); E;
+				E = static_cast<CPickup *>(E->TypeNext()))
+				if(IsFlail(E->m_pWeapon))
+				{
+					str_format(Buf, sizeof(Buf), "flailpickup pos=%.0f,%.0f", E->m_Pos.x, E->m_Pos.y);
+					G->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "ib_test", Buf);
+				}
+			int Owned = 0;
+			for(int Slot = 0; Slot < 4; Slot++)
+				Owned += IsFlail(C->GetWeapon(Slot));
+			str_format(Buf, sizeof(Buf), "flailclient=%d owns=%d active=%d charge=%d", CID, Owned, IsFlail(C->GetWeapon()),
+				IsFlail(C->GetWeapon()) ? C->GetWeapon()->GetCharge() : -1);
+			G->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "ib_test", Buf);
+		},
+		pGame,
+		"DEBUG ONLY: flail brute 0=make nearest bot one, 1=kill as client, 2=walk client onto the dropped flail, 3=equip it");
 }
 #endif

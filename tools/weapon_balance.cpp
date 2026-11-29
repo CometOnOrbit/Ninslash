@@ -24,13 +24,13 @@ int main()
 			if(!CWeaponCatalog::TryResolve({Definition.m_Id, static_cast<uint8_t>(Level)}, &Profile))
 				return 3;
 			const CWeaponCombatProfile &C = Profile.m_Combat;
-			std::printf("%s,%s,%u,%d,%u,%u,%d,%.6g,%d,%d,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%d,%d,%d\n",
+			std::printf("%s,%s,%u,%d,%u,%llu,%d,%.6g,%d,%d,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%.6g,%d,%d,%d\n",
 						Definition.m_Kind == EWeaponDefinitionKind::Static ? "static" : "modular",
 						Definition.m_aStableId,
 						static_cast<unsigned>(Definition.m_Id),
 						Level,
 						Definition.m_MaxLevel,
-						Definition.m_BehaviorFlags,
+						static_cast<unsigned long long>(Definition.m_BehaviorFlags),
 						C.m_FiringType,
 						C.m_FireRate,
 						C.m_MaxAmmo,

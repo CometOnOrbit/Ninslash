@@ -7,6 +7,7 @@
 #include <engine/graphics.h>
 #include <game/client/gameclient.h>
 #include <game/client/animdata.h>
+#include <game/flail.h>
 #include <game/weapons/weapon_catalog.h>
 
 enum MeleeState
@@ -200,6 +201,13 @@ class CPlayerInfo
 
 	float m_ToolAngleOffset;
 	float m_ToolAngleVel;
+
+	CFlailSim m_Flail;
+	int m_FlailCharge;
+	int m_FlailLiveCharge;
+	int m_FlailAttackTick;
+	float m_FlailFloor;
+	int64 m_FlailTime;
 
 	// called from CCustomStuff
 	void Tick();

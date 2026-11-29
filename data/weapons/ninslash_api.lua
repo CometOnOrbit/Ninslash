@@ -41,6 +41,7 @@
 ---| 'hammer_impact'
 ---| 'vision_flash'
 ---| 'vision_blind'
+---| 'flail'
 
 ---@class WeaponNumberCurve: table<integer, number>
 ---@class WeaponIntegerCurve: table<integer, integer>

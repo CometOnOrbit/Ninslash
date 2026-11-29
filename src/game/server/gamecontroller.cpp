@@ -174,7 +174,8 @@ CWeaponSpec IGameController::GetRandomWeapon()
 	while(true)
 	{
 		const auto Type = static_cast<StaticWeaponType>(irandom(NUM_STATIC_WEAPONS));
-		if(Type == SW_SHURIKEN || Type == SW_CLAW || Type == SW_BOMB || Type == SW_BALL || Type == SW_SYRINGE)
+		if(Type == SW_SHURIKEN || Type == SW_CLAW || Type == SW_BOMB || Type == SW_BALL || Type == SW_SYRINGE ||
+		   Type == SW_FLAIL)
 			continue;
 		if(!g_Config.m_SvSurvivalMode && Type == SW_RESPAWNER)
 			continue;

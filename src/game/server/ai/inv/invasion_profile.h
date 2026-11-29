@@ -44,6 +44,9 @@ enum EInvasionSkinId
 	INVASION_SKIN_ELITE_BUNNY_DUELIST,
 	INVASION_SKIN_ELITE_BUNNY_SABOTEUR,
 
+	// Not tied to a wave: any regular wave may promote a spawn into one (invasion.cpp).
+	INVASION_SKIN_FLAIL_BRUTE,
+
 	NUM_INVASION_SKINS,
 	INVASION_SKIN_INVALID = -1,
 };

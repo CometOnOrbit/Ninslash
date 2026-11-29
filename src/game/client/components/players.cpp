@@ -8,6 +8,7 @@
 #include <generated/protocol.h>
 #include <generated/game_data.h>
 
+#include <game/flail.h>
 #include <game/gamecore.h> // get_angle
 #include <game/npc.h>
 #include <game/pve/pve_roguelite.h>
@@ -711,6 +712,27 @@ void CPlayers::RenderPlayer(const CNetObj_Character *pPrevChar,
 	}
 
 	pCustomPlayerInfo->ChargeIntensity(Player.m_ChargeLevel);
+
+	if(HasWeapon && WeaponHasBehavior(WeaponDefinition, WEAPON_BEHAVIOR_FLAIL))
+	{
+		// ponytail: one probe under the wielder; a ball swung out over a ledge or slope uses this height too.
+		vec2 Ground = Position + vec2(0.0f, 128.0f);
+		Collision()->IntersectLine(Position, Ground, 0x0, &Ground);
+		pCustomPlayerInfo->m_FlailFloor = Ground.y;
+		pCustomPlayerInfo->m_FlailLiveCharge = max(0, Player.m_ChargeLevel);
+		if(Player.m_ChargeLevel > 0)
+			pCustomPlayerInfo->m_FlailCharge = Player.m_ChargeLevel;
+		if(Player.m_AttackTick != pCustomPlayerInfo->m_FlailAttackTick)
+		{
+			pCustomPlayerInfo->m_FlailAttackTick = Player.m_AttackTick;
+			const int Age = Client()->GameTick() - Player.m_AttackTick;
+			if(Player.m_AttackTick && Age >= 0 && Age < FLAIL_STRIKE_TICKS)
+			{
+				pCustomPlayerInfo->m_Flail.Strike(pCustomPlayerInfo->m_FlailCharge);
+				pCustomPlayerInfo->m_Flail.m_StrikeAge = Age + IntraTick;
+			}
+		}
+	}
 
 	if(Player.m_ChargeLevel == 100)
 	{

@@ -35,7 +35,7 @@ struct CRenderProjectile : public CNetObj_Projectile
 	CAttackSource m_Source;
 	CWeaponCombatProfile m_Combat;
 	CWeaponVisualProfile m_Visual;
-	uint32_t m_BehaviorFlags;
+	uint64_t m_BehaviorFlags;
 	EWeaponVisionKind m_VisionKind;
 	int m_Level;
 	int m_MaxLevel;

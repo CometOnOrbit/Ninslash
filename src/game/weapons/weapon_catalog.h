@@ -60,7 +60,7 @@ enum class EWeaponDefinitionKind : uint8_t
 	Modular,
 };
 
-enum EWeaponBehaviorFlag : uint32_t
+enum EWeaponBehaviorFlag : uint64_t
 {
 	WEAPON_BEHAVIOR_NONE = 0,
 	WEAPON_BEHAVIOR_TOOL = 1u << 0,
@@ -95,6 +95,7 @@ enum EWeaponBehaviorFlag : uint32_t
 	WEAPON_BEHAVIOR_RAIL = 1u << 29,
 	WEAPON_BEHAVIOR_HAMMER_IMPACT = 1u << 30,
 	WEAPON_BEHAVIOR_VISION_GRENADE = 1u << 31,
+	WEAPON_BEHAVIOR_FLAIL = 1ull << 32,
 };
 
 // Validated by the Lua behavior tag. This distinguishes the two vision
@@ -128,7 +129,7 @@ struct CWeaponDefinition
 	uint8_t m_Part1;
 	uint8_t m_Part2;
 	uint8_t m_MaxLevel;
-	uint32_t m_BehaviorFlags;
+	uint64_t m_BehaviorFlags;
 	EWeaponVisionKind m_VisionKind;
 	bool m_Custom;
 	// Stable registry handles. Zero means the definition has no declared module.
@@ -150,7 +151,7 @@ struct CWeaponDefinition
 
 inline bool WeaponHasBehavior(const CWeaponDefinition &Definition, EWeaponBehaviorFlag Flag)
 {
-	return (Definition.m_BehaviorFlags & static_cast<uint32_t>(Flag)) != 0;
+	return (Definition.m_BehaviorFlags & static_cast<uint64_t>(Flag)) != 0;
 }
 
 struct CWeaponCombatProfile

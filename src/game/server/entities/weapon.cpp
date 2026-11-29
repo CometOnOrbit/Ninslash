@@ -55,6 +55,7 @@ void CWeapon::Reset()
 	m_AngleForce = 0.0f;
 	m_Angle = 0.0f;
 	m_TriggerCount = 0;
+	m_StrikeCharge = 0;
 	m_BurstCount = 0;
 	m_BurstMax = 0;
 	m_Stuck = false;

@@ -1,4 +1,5 @@
 #include <engine/shared/config.h>
+#include <game/flail.h>
 #include <game/weapons/weapons.h>
 
 #include "ai.h"
@@ -2173,6 +2174,16 @@ void CAI::Tick()
 		m_Attack = 1;
 
 	if(m_ChargeStartTick && m_ChargeStartTick < GameServer()->Server()->Tick())
+	{
+		m_Attack = 0;
+		m_ChargeStartTick = 0;
+	}
+
+	// A flail lets go once the ball would land on the target instead of on the random timer.
+	if(HoldAttack && WeaponHasBehavior(pWeapon->GetWeaponProfile().m_Definition, WEAPON_BEHAVIOR_FLAIL) &&
+	   pWeapon->GetCharge() >= FLAIL_AI_MIN_CHARGE && m_pTargetPlayer && m_pTargetPlayer->GetCharacter() &&
+	   absolute(distance(m_pTargetPlayer->GetCharacter()->m_Pos, Player()->GetCharacter()->m_Pos) -
+				FlailReach(pWeapon->GetCharge())) < 40.0f)
 	{
 		m_Attack = 0;
 		m_ChargeStartTick = 0;

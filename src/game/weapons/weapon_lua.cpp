@@ -1087,8 +1087,9 @@ bool ApplyBehavior(
 		{"hammer_impact", WEAPON_BEHAVIOR_HAMMER_IMPACT, WEAPON_VISION_NONE},
 		{"vision_flash", WEAPON_BEHAVIOR_VISION_GRENADE, WEAPON_VISION_FLASH},
 		{"vision_blind", WEAPON_BEHAVIOR_VISION_GRENADE, WEAPON_VISION_BLIND},
+		{"flail", WEAPON_BEHAVIOR_FLAIL, WEAPON_VISION_NONE},
 	};
-	uint32_t Flags = 0;
+	uint64_t Flags = 0;
 	EWeaponVisionKind VisionKind = WEAPON_VISION_NONE;
 	int Count = 0;
 	if(!DenseArrayLength(pState, -1, sizeof(aNames) / sizeof(aNames[0]), &Count))
@@ -1103,12 +1104,12 @@ bool ApplyBehavior(
 		const char *pName = lua_type(pState, -1) == LUA_TSTRING ? lua_tolstring(pState, -1, &NameLength) : 0;
 		if(pName && static_cast<size_t>(str_length(pName)) != NameLength)
 			pName = 0;
-		uint32_t Flag = 0;
+		uint64_t Flag = 0;
 		EWeaponVisionKind CurrentVisionKind = WEAPON_VISION_NONE;
 		for(const CBehaviorName &Name : aNames)
 			if(pName && str_comp(pName, Name.m_pName) == 0)
 			{
-				Flag = static_cast<uint32_t>(Name.m_Flag);
+				Flag = static_cast<uint64_t>(Name.m_Flag);
 				CurrentVisionKind = Name.m_VisionKind;
 			}
 		lua_pop(pState, 1);

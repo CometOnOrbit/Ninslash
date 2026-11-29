@@ -2601,7 +2601,7 @@ bool CCharacter::TakeDamage(const CAttackSource &Source, int Dmg, vec2 Force, ve
 	const int From = Source.m_Owner;
 	CWeaponCombatProfile Combat{};
 	const bool HasCombatProfile = CWeaponCatalog::TryResolveAttack(Source, &Combat);
-	uint32_t SourceBehavior = 0;
+	uint64_t SourceBehavior = 0;
 	if(Source.m_Kind == EAttackSourceKind::PlayerWeapon)
 	{
 		CWeaponDefinition Definition;

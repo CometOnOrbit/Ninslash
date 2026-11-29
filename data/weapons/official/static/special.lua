@@ -163,3 +163,36 @@ weapon.define {
     projectile_trace_type = 8,
   },
 }
+
+-- Hold to whirl, release to throw the ball out: reach and power grow with the charge, and only the
+-- ball hits (src/game/flail.h). Dropped by flail brutes; not in the random weapon pool.
+weapon.define {
+  id = "official:static:flail",
+  schema = 4,
+  behavior = {"melee", "hammer_impact", "flail"},
+  kind = weapon.kind.static,
+  static_type = weapon.static.flail,
+  max_level = 0,
+
+  combat_template = weapon.combat.charge,
+  visual_template = weapon.visual.item,
+
+  combat = {
+    fire_rate = 650,
+    full_auto = true,
+    projectile_damage = 34,
+    projectile_knockback = 7,
+    melee_hit_radius = 56,
+    ai_attack_range = 260,
+    cursor_weapon = weapon.curve.cycle {1, 7, 3, 9, 5},
+    cost = weapon.curve.integer_linear(10, 1350, 15),
+    auto_pick = true,
+    charge_power_min = 0.6,
+    charge_power_max = 2.2,
+  },
+  visuals = {
+    visual_size = {4, 4},
+    render_offset_x = 8,
+    static_sprite = 636,
+  },
+}

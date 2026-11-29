@@ -66,7 +66,7 @@ class CProjectile : public CEntity
 	float m_Curvature;
 	int m_ProjectilePosType;
 	float m_ProjectileSize;
-	uint32_t m_BehaviorFlags;
+	uint64_t m_BehaviorFlags;
 	int m_WeaponLevel;
 	int m_WeaponMaxLevel;
 	int m_RemainingPenetrations;

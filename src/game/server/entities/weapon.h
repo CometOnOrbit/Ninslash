@@ -113,6 +113,7 @@ class CWeapon : public CEntity, public IWeaponScriptHost
 	int m_AttackTick;
 	int m_TriggerTick;
 	int m_TriggerCount;
+	int m_StrikeCharge;
 
 	void Trigger();
 

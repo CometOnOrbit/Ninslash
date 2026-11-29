@@ -119,6 +119,13 @@ void CPlayerInfo::Reset()
 	m_ToolAngleOffset = 0;
 	m_ToolAngleVel = 0;
 
+	m_Flail = CFlailSim();
+	m_FlailCharge = 0;
+	m_FlailLiveCharge = 0;
+	m_FlailAttackTick = 0;
+	m_FlailFloor = 1e9f;
+	m_FlailTime = 0;
+
 	m_NextSplatter = 0;
 	for(int i = 0; i < 8; i++)
 	{

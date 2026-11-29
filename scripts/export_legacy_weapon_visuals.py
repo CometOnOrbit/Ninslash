@@ -35,7 +35,7 @@ STATIC_IDS = (
 	"bazooka", "bouncer",
 	"chainsaw", "flamer", "upgrade", "shield", "respawner", "mask1", "mask2", "mask3",
 	"mask4", "mask5", "invis", "electrowall", "areashield", "syringe", "cluster",
-	"shuriken", "claw", "bomb", "ball",
+	"shuriken", "claw", "bomb", "ball", "flail",
 )
 MODULAR_IDS = tuple(
 	f"{part1}-{part2}"

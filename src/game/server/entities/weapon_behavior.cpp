@@ -1,3 +1,4 @@
+#include <game/flail.h>
 #include <game/server/gamecontext.h>
 #include <game/weapons/weapon_script_runtime.h>
 
@@ -254,7 +255,14 @@ bool CWeaponBehaviorExecutor::ReleaseCharge(CWeapon &Weapon, float *pKnockback)
 				Weapon.m_TriggerTick =
 					Weapon.Server()->Tick() + Weapon.m_FireRate * 0.5f * Weapon.Server()->TickSpeed() / 1000;
 		}
-		Weapon.CreateProjectile();
+		if(WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_FLAIL))
+		{
+			Weapon.m_StrikeCharge = Weapon.m_Charge;
+			Weapon.m_TriggerTick = Weapon.Server()->Tick() + FLAIL_STRIKE_TICKS;
+			Weapon.GameServer()->CreateSound(Weapon.m_Pos, SOUND_TOOL_FIRE);
+		}
+		else
+			Weapon.CreateProjectile();
 		if(Weapon.m_UseAmmo && Weapon.m_Ammo > 0 && !Weapon.m_InfiniteAmmo)
 			--Weapon.m_Ammo;
 		Weapon.m_Charge = 0;
@@ -341,6 +349,21 @@ void CWeaponBehaviorExecutor::Trigger(CWeapon &Weapon)
 	}
 
 	const CWeaponDefinition &Definition = Weapon.m_WeaponProfile.m_Definition;
+	if(WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_FLAIL))
+	{
+		Weapon.m_TriggerTick = 0;
+		if(Weapon.m_Released || Weapon.m_Owner < 0)
+			return;
+		vec2 Tip = Weapon.m_Pos + Weapon.m_Direction * FlailReach(Weapon.m_StrikeCharge);
+		const bool Wall = Weapon.GameServer()->Collision()->IntersectLine(Weapon.m_Pos, Tip, 0, &Tip);
+		Weapon.GameServer()->CreateProjectile(CAttackSource::PlayerWeapon(Weapon.m_Owner, Weapon.m_WeaponSpec),
+											  Weapon.m_StrikeCharge,
+											  Tip,
+											  Weapon.m_Direction,
+											  Weapon.m_Pos);
+		Weapon.GameServer()->CreateSound(Tip, Wall ? SOUND_METAL_HIT : SOUND_TOOL_HIT);
+		return;
+	}
 	if(WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_GRENADE_LASER))
 	{
 		Weapon.m_TriggerTick = Weapon.Server()->Tick() + 0.05f * Weapon.Server()->TickSpeed();

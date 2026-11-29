@@ -2701,6 +2701,9 @@ Blind grenade
 Flash grenade
 == 闪光弹
 
+Flail
+== 链球
+
 Carry the ball into the enemy goal while defending your own.
 == 将球带入敌方球门，同时守住己方球门。
 

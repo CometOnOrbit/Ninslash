@@ -394,6 +394,17 @@ CInvasionSkinProfile BuildProfile(EInvasionSkinId Id)
 		Profile.m_ReactionTime = 3;
 		Profile.m_StartTriggered = true;
 		break;
+
+	case INVASION_SKIN_FLAIL_BRUTE:
+		Profile.m_Family = INVASION_FAMILY_ROBOT;
+		SetRanged(Profile, 170, 70, INVASION_MOVE_HOLD_RANGE, INVASION_TARGET_NEAREST);
+		AddPrimary(Profile, CWeaponCatalog::Static(SW_FLAIL));
+		SetHealth(Profile, 100, 4, 300, 60, 3, 220);
+		Profile.m_PowerLevel = 10;
+		Profile.m_ReactionTime = 3;
+		Profile.m_TriggerLevel = 12;
+		Profile.m_ShockTicks = 6;
+		break;
 	case INVASION_SKIN_INVALID:
 	case NUM_INVASION_SKINS:
 		break;

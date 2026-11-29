@@ -2593,13 +2593,16 @@ void CRenderTools::RenderFreeHand(
 
 		// spinning effect for shuriken
 		CResolvedWeaponProfile WeaponProfile;
-		if(CWeaponCatalog::TryResolve(PlayerInfo->m_Weapon, &WeaponProfile) &&
-		   WeaponHasBehavior(WeaponProfile.m_Definition, WEAPON_BEHAVIOR_SHURIKEN))
+		const bool Resolved = CWeaponCatalog::TryResolve(PlayerInfo->m_Weapon, &WeaponProfile);
+		if(Resolved && WeaponHasBehavior(WeaponProfile.m_Definition, WEAPON_BEHAVIOR_SHURIKEN))
 			wd = GetDirection(GetAngle(d) + PlayerInfo->m_SpinningAngle *
 												(d.x > 0.0f ? -1 : 1)); //  * PlayerInfo->WeaponChargeProgress()
 
 		SetShadersForWeapon(PlayerInfo);
-		RenderWeapon(PlayerInfo->m_Weapon, p + HandPos, wd, WEAPON_GAME_SIZE, true, Flags);
+		if(Resolved && WeaponHasBehavior(WeaponProfile.m_Definition, WEAPON_BEHAVIOR_FLAIL))
+			RenderFlail(PlayerInfo, Pos, p + HandPos, d, Dir);
+		else
+			RenderWeapon(PlayerInfo->m_Weapon, p + HandPos, wd, WEAPON_GAME_SIZE, true, Flags);
 		SetShadersForPlayer(PlayerInfo);
 	}
 
@@ -2620,6 +2623,63 @@ void CRenderTools::RenderFreeHand(
 		Graphics()->QuadsDraw(&QuadItem, 1);
 	}
 
+	Graphics()->QuadsEnd();
+}
+
+void CRenderTools::RenderFlail(CPlayerInfo *PlayerInfo, vec2 Origin, vec2 Grip, vec2 HandDir, vec2 Aim)
+{
+	// Handle sprite geometry (design/flail/build_flail.py): the grip wrap sits 7 px behind the sprite
+	// centre and the chain eyelet 19 px ahead of it; the ball's own eyelet is 13 px off its centre and
+	// its spikes reach about 14 px.
+	const float BallSize = WEAPON_GAME_SIZE * 2.6f, LinkSize = WEAPON_GAME_SIZE * 1.15f, BallRadius = 14.0f;
+	const vec2 Centre = Grip + HandDir * 7.0f;
+	const vec2 Eyelet = Centre + HandDir * 19.0f;
+	CFlailSim &Sim = PlayerInfo->m_Flail;
+
+	const int64 Now = time_get();
+	float Dt = PlayerInfo->m_FlailTime ? (Now - PlayerInfo->m_FlailTime) * 50.0f / time_freq() : 0.0f;
+	PlayerInfo->m_FlailTime = Now;
+	Dt = clamp(Dt, 0.0f, 5.0f);
+	const vec2 AimDir = length(Aim) > 0.0f ? normalize(Aim) : HandDir;
+	do
+	{
+		const float Step = min(Dt, 1.0f);
+		Sim.Step(Origin, Eyelet, AimDir, PlayerInfo->m_FlailLiveCharge, Step, PlayerInfo->m_FlailFloor - BallRadius);
+		Dt -= Step;
+	} while(Dt > 0.0f);
+
+	const vec2 Ball = Sim.m_Ball;
+	const vec2 BallDir = distance(Ball, Eyelet) > 0.01f ? normalize(Ball - Eyelet) : vec2(0, 1);
+	const vec2 ChainEnd = Ball - BallDir * 13.0f;
+	const float Span = distance(Eyelet, ChainEnd);
+	const float Slack = max(Sim.m_Length - 13.0f, Span);
+	const vec2 Control = (Eyelet + ChainEnd) * 0.5f + vec2(0.0f, sqrtf(Slack * Slack - Span * Span) * 0.5f);
+
+	Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS].m_Id);
+	Graphics()->QuadsBegin();
+	Graphics()->SetColor(1, 1, 1, 1);
+
+	const int Links = max(2, round_to_int((Span + (Slack - Span) * 0.6f) / 8.0f));
+	for(int i = 0; i < Links; i++)
+	{
+		const float t = (i + 0.5f) / Links;
+		const vec2 Pos = mix(mix(Eyelet, Control, t), mix(Control, ChainEnd, t), t);
+		const vec2 Tangent = mix(Control - Eyelet, ChainEnd - Control, t);
+		Graphics()->QuadsSetRotation(length(Tangent) > 0.0f ? GetAngle(normalize(Tangent)) : GetAngle(BallDir));
+		SelectSprite(i % 2 ? SPRITE_FLAIL_LINK_SIDE : SPRITE_FLAIL_LINK);
+		IGraphics::CQuadItem Link(Pos.x, Pos.y, LinkSize, LinkSize);
+		Graphics()->QuadsDraw(&Link, 1);
+	}
+
+	Graphics()->QuadsSetRotation(GetAngle(BallDir));
+	SelectSprite(SPRITE_FLAIL_BALL);
+	IGraphics::CQuadItem BallQuad(Ball.x, Ball.y, BallSize, BallSize);
+	Graphics()->QuadsDraw(&BallQuad, 1);
+
+	Graphics()->QuadsSetRotation(GetAngle(HandDir));
+	SelectSprite(SPRITE_FLAIL_HANDLE, HandDir.x < 0 ? SPRITE_FLAG_FLIP_Y : 0);
+	IGraphics::CQuadItem Handle(Centre.x, Centre.y, WEAPON_GAME_SIZE * 3, WEAPON_GAME_SIZE);
+	Graphics()->QuadsDraw(&Handle, 1);
 	Graphics()->QuadsEnd();
 }
 

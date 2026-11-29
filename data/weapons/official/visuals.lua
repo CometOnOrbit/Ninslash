@@ -668,6 +668,29 @@ weapon.override_visuals("official:static:ball", {
   screenshake_amount = 0,
 })
 
+weapon.override_visuals("official:static:flail", {
+  visual_size = {4, 4},
+  visual_size2 = {0, 0},
+  render_offset = {8, 0},
+  muzzle_offset = {0, 0},
+  projectile_offset = {0, 0},
+  hand_offset = {-26, 8},
+  color_swap = {0, 0},
+  render_type = 3,
+  render_recoil = 0,
+  projectile_size = 1,
+  projectile_sprite = 0,
+  projectile_trace_type = 0,
+  trace_threshold = 0,
+  explosion_sprite = 0,
+  explosion_sound = 0,
+  fire_sound = -1,
+  fire_sound2 = -1,
+  muzzle_type = 0,
+  muzzle_amount = 10,
+  screenshake_amount = 0,
+})
+
 weapon.override_visuals("official:modular:base1-barrel1", {
   visual_size = {4, 3},
   visual_size2 = {4, 3},
