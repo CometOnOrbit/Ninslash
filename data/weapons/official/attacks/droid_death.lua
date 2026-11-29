@@ -522,3 +522,47 @@ define {
     explosion_sound = 11
   },
 }
+
+-- Mech worm: bite and body contact damage are applied by the server entity.
+define {
+  type = 23,
+  name = "mechworm",
+  combat = {
+    fire_rate = 250,
+    projectile_speed = 850,
+    projectile_life = 2.2,
+    projectile_damage = 0,
+    projectile_knockback = 6,
+    explosion_size = 140,
+    explosion_damage = 0,
+    cursor_weapon = 6
+  },
+  visuals = {
+    projectile_sprite = 7,
+    projectile_trace_type = -3,
+    explosion_sprite = 279,
+    explosion_sound = 11
+  },
+}
+
+-- Mech worm boss: same rig, more segments.
+define {
+  type = 24,
+  name = "bossworm",
+  combat = {
+    fire_rate = 250,
+    projectile_speed = 850,
+    projectile_life = 2.2,
+    projectile_damage = 0,
+    projectile_knockback = 8,
+    explosion_size = 180,
+    explosion_damage = 0,
+    cursor_weapon = 6
+  },
+  visuals = {
+    projectile_sprite = 7,
+    projectile_trace_type = -3,
+    explosion_sprite = 279,
+    explosion_sound = 11
+  },
+}

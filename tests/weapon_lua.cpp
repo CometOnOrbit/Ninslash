@@ -319,12 +319,12 @@ int main()
 	ValidateLegacyRangedMechanics();
 	const uint64_t CombatDigest = OfficialCombatDigest();
 	const uint64_t VisualDigest = OfficialVisualDigest();
-	if(CombatDigest != 0xfb9f1e845d3ab223ULL)
+	if(CombatDigest != 0x9d4a560ab7aa6c8bULL)
 		fprintf(stderr, "official combat digest: 0x%016llx\n", (unsigned long long)CombatDigest);
-	assert(CombatDigest == 0xfb9f1e845d3ab223ULL);
-	if(VisualDigest != 0xdea7965e67a86ccdULL)
+	assert(CombatDigest == 0x9d4a560ab7aa6c8bULL);
+	if(VisualDigest != 0x450f275bf56602adULL)
 		fprintf(stderr, "official visual digest: 0x%016llx\n", (unsigned long long)VisualDigest);
-	assert(VisualDigest == 0xdea7965e67a86ccdULL);
+	assert(VisualDigest == 0x450f275bf56602adULL);
 	CResolvedWeaponProfile HeavyStandard, HeavyScatter, HeavyLong, HeavyAutomatic, HeavyCharge;
 	assert(CWeaponCatalog::TryResolve(CWeaponCatalog::Modular(PART1_BASE3, PART2_BARREL1), &HeavyStandard));
 	assert(CWeaponCatalog::TryResolve(CWeaponCatalog::Modular(PART1_BASE3, PART2_BARREL2), &HeavyScatter));

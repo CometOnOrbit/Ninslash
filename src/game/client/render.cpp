@@ -1140,8 +1140,9 @@ void CRenderTools::RenderSkeleton(vec2 Pos,
 	if(Dir == 1)
 		Scale.x *= -1;
 
-	// The angler banks its whole body into the swim direction.
-	const bool Angler = pDroidAnim && DroidVisual(pDroidAnim->m_Type).m_Draw == DROID_DRAW_ANGLER;
+	// The angler banks its whole body into the swim direction; the worm head points along its path.
+	const int Draw = pDroidAnim ? DroidVisual(pDroidAnim->m_Type).m_Draw : DROID_DRAW_NONE;
+	const bool Angler = Draw == DROID_DRAW_ANGLER || Draw == DROID_DRAW_WORM;
 	mat33 TransformationWorld = CalcTransformationMatrix(Position, Scale, Angler ? pDroidAnim->m_BodyTilt : 0.0f);
 
 	CSpineAnimation *pAnimation = 0x0;

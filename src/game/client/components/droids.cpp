@@ -20,12 +20,14 @@
 #include <game/foundry_warden.h>
 #include <game/abyss_angler.h>
 #include <game/skitter_matriarch.h>
+#include <game/mech_worm.h>
 #include "matriarch_rig.h"
 
 static_assert((int)SKELETON_FOUNDRY_WARDEN == (int)ATLAS_FOUNDRY_WARDEN, "warden skeleton/atlas index");
 static_assert((int)SKELETON_ABYSS_ANGLER == (int)ATLAS_ABYSS_ANGLER, "angler skeleton/atlas index");
 
 static_assert((int)SKELETON_SKITTER_MATRIARCH == (int)ATLAS_SKITTER_MATRIARCH, "matriarch rig index");
+static_assert((int)SKELETON_MECH_WORM == (int)ATLAS_MECH_WORM, "mech worm skeleton/atlas index");
 
 void CDroids::OnReset()
 {
@@ -518,6 +520,174 @@ void CDroids::RenderMatriarch(const CNetObj_Droid *pPrev, const CNetObj_Droid *p
 	m_pClient->m_pEffects->SimpleLight(Pos, Visual.m_Light, Visual.m_LightSize);
 }
 
+// The server sends only the head; each client rebuilds the body from the head's own path.
+struct CWormRig
+{
+	int m_ItemID = -1;
+	int m_LastTick = 0;
+	bool m_Under = false;
+	float m_Gait = 0.0f; // leg cycles travelled
+	CMechWormTrail m_Trail;
+};
+static CWormRig s_aWormRig[MAX_DROIDS];
+
+static const float WORM_LEG_SWING = 24.0f * pi / 180.0f; // each way
+static const float WORM_LEG_WAVE = 0.17f; // gait phase lag per segment
+static const float WORM_LEG_FOLD = 38.0f * pi / 180.0f; // legs sweep back this far at full speed
+static const float WORM_PULSE_LAG = 0.07f; // light pulse phase lag per segment
+
+// World point of pixel (x, y) of a sprite hung at At by its pivot, rotated by Ang, scaled by S.
+static vec2 WormLocal(const CMechWormRegion &R, vec2 At, float Ang, float S, float x, float y)
+{
+	const vec2 v = vec2(x - R.m_aPivot[0], y - R.m_aPivot[1]) * S;
+	return At + vec2(v.x * cosf(Ang) - v.y * sinf(Ang), v.x * sinf(Ang) + v.y * cosf(Ang));
+}
+
+static void WormSprite(CRenderTools *pRender, const CMechWormRegion &R, vec2 At, float Ang, float S)
+{
+	pRender->RenderAtlasSpriteEx(ATLAS_MECH_WORM, R.m_pName, WormLocal(R, At, Ang, S, R.m_aSize[0] * 0.5f, R.m_aSize[1] * 0.5f),
+		vec2(R.m_aSize[0], R.m_aSize[1]) * S, Ang, false, false, vec4(1.0f, 1.0f, 1.0f, 1.0f));
+}
+
+void CDroids::RenderWorm(const CNetObj_Droid *pPrev, const CNetObj_Droid *pCurrent, int ItemID)
+{
+	const CMechWormKind &K = MechWormKind(pCurrent->m_Type);
+	const float S = K.m_Scale;
+	const float Size = MechWormSize(K);
+	const int NumBody = K.m_NumBody;
+	const vec2 Pos = MixPos(pPrev, pCurrent);
+	const vec2 Vel(pCurrent->m_X - pPrev->m_X, pCurrent->m_Y - pPrev->m_Y);
+	const bool Dead = pCurrent->m_Status == DROIDSTATUS_TERMINATED;
+	const float Time = Client()->LocalTime();
+	CCollision *pCol = m_pClient->Collision();
+
+	CWormRig &Rig = s_aWormRig[ItemID % MAX_DROIDS];
+	if(Rig.m_ItemID != ItemID || Client()->GameTick() - Rig.m_LastTick > 25)
+	{
+		Rig.m_ItemID = ItemID;
+		Rig.m_Trail.Reset(Pos, length(Vel) > 0.1f ? -normalize(Vel) : vec2(0, 1), MechWormPieceDist(K, NumBody) + 32.0f);
+		Rig.m_Under = pCol->CheckPoint(Pos);
+		Rig.m_Gait = 0.0f;
+	}
+	Rig.m_LastTick = Client()->GameTick();
+	Rig.m_Gait += distance(Pos, Rig.m_Trail.Head()) / (2.0f * MECHWORM_BODY_STEP * S);
+	Rig.m_Trail.Push(Pos);
+
+	// aChain: head, body segments, tail. Each piece faces along the chord between its neighbours.
+	vec2 aChain[MECHWORM_MAX_PIECES + 1];
+	float aDist[MECHWORM_MAX_PIECES];
+	for(int i = 0; i <= NumBody; i++)
+		aDist[i] = MechWormPieceDist(K, i);
+	aChain[0] = Pos;
+	Rig.m_Trail.Sample(aDist, NumBody + 1, aChain + 1);
+	float aAng[MECHWORM_MAX_PIECES];
+	for(int k = 0; k <= NumBody; k++)
+	{
+		const vec2 d = aChain[k] - (k < NumBody ? aChain[k + 2] : aChain[k + 1]);
+		aAng[k] = atan2f(d.y, d.x);
+	}
+	vec2 Probe;
+	const float ProbeDist = MECHWORM_NECK_TO_BODY * 0.5f * S;
+	Rig.m_Trail.Sample(&ProbeDist, 1, &Probe);
+	const float HeadAng = atan2f(Pos.y - Probe.y, Pos.x - Probe.x);
+	const int Alive = clamp(pCurrent->m_Angle, 0, NumBody + 1);
+
+	if(pCurrent->m_Status != DROIDSTATUS_IDLE && !Dead)
+	{
+		CustomStuff()->m_DroidDamageIntensity[ItemID % MAX_DROIDS] = 1.0f;
+		CustomStuff()->m_DroidDamageType[ItemID % MAX_DROIDS] = pCurrent->m_Status;
+	}
+	const float Hurt = CustomStuff()->m_DroidDamageIntensity[ItemID % MAX_DROIDS] * 0.55f;
+	if(Hurt > 0.0f)
+		Graphics()->ShaderBegin(CustomStuff()->m_DroidDamageType[ItemID % MAX_DROIDS] == DROIDSTATUS_ELECTRIC ? SHADER_ELECTRIC : SHADER_DAMAGE, Hurt);
+
+	// Tail first, head last.
+	if(Alive > NumBody)
+		WormSprite(RenderTools(), s_MechWormTail, aChain[NumBody + 1], aAng[NumBody], S);
+	const float Fold = WORM_LEG_FOLD * min(1.0f, length(Vel) / (11.2f * Size));
+	for(int k = min(Alive, NumBody) - 1; k >= 0; k--)
+	{
+		// Legs hang under the plate: the two sides step in antiphase, a wave runs down the body.
+		const vec2 At = aChain[k + 1];
+		const float Swing = WORM_LEG_SWING * sinf(2.0f * pi * (Rig.m_Gait - k * WORM_LEG_WAVE));
+		const float MountY = s_aMechWormLegMount[1], H = s_MechWormBody.m_aSize[1];
+		WormSprite(RenderTools(), s_MechWormLegUp, WormLocal(s_MechWormBody, At, aAng[k], S, s_aMechWormLegMount[0], MountY),
+			aAng[k] - (Fold + Swing), S);
+		WormSprite(RenderTools(), s_MechWormLegLow, WormLocal(s_MechWormBody, At, aAng[k], S, s_aMechWormLegMount[0], H - MountY),
+			aAng[k] + (Fold - Swing), S);
+		WormSprite(RenderTools(), s_MechWormBody, At, aAng[k], S);
+	}
+	// Joint pistons over each seam: the outer side of a bend extends, the inner side telescopes in.
+	for(int k = 1; k < min(Alive, NumBody); k++)
+		for(int Low = 0; Low < 2; Low++)
+		{
+			const float H = s_MechWormBody.m_aSize[1];
+			const float *pF = s_aMechWormPistonFront, *pR = s_aMechWormPistonRear;
+			const vec2 Cyl = WormLocal(s_MechWormBody, aChain[k + 1], aAng[k], S, pF[0], Low ? H - pF[1] : pF[1]);
+			const vec2 Rod = WormLocal(s_MechWormBody, aChain[k], aAng[k - 1], S, pR[0], Low ? H - pR[1] : pR[1]);
+			const float d = atan2f(Rod.y - Cyl.y, Rod.x - Cyl.x);
+			WormSprite(RenderTools(), s_MechWormPistonRod, Rod, d, S);
+			WormSprite(RenderTools(), s_MechWormPistonCyl, Cyl, d, S);
+		}
+
+	const char *pClip = "idle";
+	float ClipTime = fmodf(Time, 2.0f);
+	if(Dead)
+	{
+		pClip = "hurt";
+		ClipTime = fmodf(Time, 0.4f);
+	}
+	else if(pCurrent->m_Anim == DROIDANIM_ATTACK)
+	{
+		pClip = "bite";
+		ClipTime = BossClipTime(MECHWORM_BITE_TIME, false, pCurrent->m_AttackTick, Client()->GameTick(), Client()->IntraGameTick());
+	}
+	else if(pCurrent->m_Anim == DROIDANIM_MOVE)
+	{
+		pClip = "dig";
+		ClipTime = fmodf(Time, 0.4f);
+	}
+	CDroidAnim *pDroidAnim = CustomStuff()->GetDroidAnim(ItemID);
+	pDroidAnim->m_Type = pCurrent->m_Type;
+	pDroidAnim->m_BodyTilt = HeadAng;
+	RenderTools()->RenderSkeleton(Pos, ATLAS_MECH_WORM, pClip, ClipTime, vec2(S, S), -1, 0.0f, -1, 0, 0.0f, pDroidAnim);
+	Graphics()->ShaderEnd();
+
+	// Eyes, then a light pulse running from the head down to the tail.
+	const float Eye = Dead ? 0.3f : (pCurrent->m_Anim == DROIDANIM_ATTACK ? 1.0f : 0.75f + 0.1f * sinf(Time * 9.0f));
+	for(const float *pEye : {s_aMechWormEyeUp, s_aMechWormEyeLow})
+		m_pClient->m_pEffects->SimpleLight(WormLocal(s_MechWormHead, Pos, HeadAng, S, pEye[0], pEye[1]), vec4(0.38f, 0.84f, 1.0f, Eye * 0.8f), 60.0f * Size);
+	for(int k = 0; k < min(Alive, NumBody); k++)
+	{
+		const float Pulse = powf(max(0.0f, sinf(2.0f * pi * (Time * 0.9f - k * WORM_PULSE_LAG))), 6.0f);
+		m_pClient->m_pEffects->SimpleLight(WormLocal(s_MechWormBody, aChain[k + 1], aAng[k], S, s_aMechWormBodyLight[0], s_aMechWormBodyLight[1]),
+			vec4(0.38f, 0.84f, 1.0f, Dead ? 0.15f : 0.3f + 0.45f * Pulse), 50.0f * Size);
+	}
+	if(Alive > NumBody)
+		m_pClient->m_pEffects->SimpleLight(WormLocal(s_MechWormTail, aChain[NumBody + 1], aAng[NumBody], S, s_aMechWormTailLight[0], s_aMechWormTailLight[1]),
+			vec4(0.38f, 0.84f, 1.0f, 0.6f), 50.0f * Size);
+
+	// Ground bursts where the head breaks the surface; while it digs, the ground above it rumbles.
+	const vec4 Dust(0.45f, 0.42f, 0.38f, 0.45f);
+	const bool Under = pCol->CheckPoint(Pos);
+	if(Under != Rig.m_Under && !Dead)
+		for(int i = 0; i < 10; i++)
+			m_pClient->m_pEffects->SpriteSmoke(Pos + vec2(frandom() - 0.5f, frandom() - 0.5f) * 40.0f * Size, (20.0f + frandom() * 16.0f) * Size, Dust);
+	Rig.m_Under = Under;
+	if(Under && !Dead && frandom() < 0.3f)
+		for(float y = Pos.y - 16.0f; y > Pos.y - 220.0f * Size; y -= 16.0f)
+			if(!pCol->CheckPoint(vec2(Pos.x, y)))
+			{
+				m_pClient->m_pEffects->SpriteSmoke(vec2(Pos.x + (frandom() - 0.5f) * 30.0f * Size, y + 4.0f), 14.0f + frandom() * 10.0f,
+					vec4(Dust.r, Dust.g, Dust.b, 0.35f));
+				break;
+			}
+
+	if(Dead && Alive > 0)
+		m_pClient->m_pEffects->Electrospark(aChain[1 + rand() % min(Alive, NumBody + 1)], 32.0f + frandom() * 32.0f,
+			vec2(frandom() - frandom(), frandom() - frandom()) * 12.0f);
+}
+
 void CDroids::RenderMatriarchShot(const CNetObj_BossShot *pShot, vec2 Pos, int ItemID)
 {
 	const vec2 Vel = vec2(pShot->m_VelX, pShot->m_VelY) / 100.0f;
@@ -592,6 +762,9 @@ void CDroids::OnRender()
 					break;
 				case DROID_DRAW_MATRIARCH:
 					RenderMatriarch(pDroidPrev, pDroid, Item.m_ID);
+					break;
+				case DROID_DRAW_WORM:
+					RenderWorm(pDroidPrev, pDroid, Item.m_ID);
 					break;
                 case DROID_DRAW_ANGLER:
 					RenderAngler(pDroidPrev, pDroid, Item.m_ID);

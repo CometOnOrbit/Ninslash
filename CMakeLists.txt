@@ -792,9 +792,12 @@ if(NINSLASH_BUILD_TESTS)
   add_executable(ninslash_test_boss_v5 tests/boss_v5.cpp "${PROJECT_BINARY_DIR}/src/generated/protocol.h")
   target_include_directories(ninslash_test_boss_v5 PRIVATE ${PROJECT_BINARY_DIR}/src ${PROJECT_SOURCE_DIR}/src)
   add_test(NAME boss_v5 COMMAND ninslash_test_boss_v5)
+  add_executable(ninslash_test_mech_worm tests/mech_worm.cpp "${PROJECT_BINARY_DIR}/src/generated/protocol.h")
+  target_include_directories(ninslash_test_mech_worm PRIVATE ${PROJECT_BINARY_DIR}/src ${PROJECT_SOURCE_DIR}/src)
+  add_test(NAME mech_worm COMMAND ninslash_test_mech_worm)
 
   enable_testing()
-  set(NINSLASH_TEST_TARGETS ninslash_test_industrial_boss ninslash_test_skitter_matriarch ninslash_test_boss_v5)
+  set(NINSLASH_TEST_TARGETS ninslash_test_industrial_boss ninslash_test_skitter_matriarch ninslash_test_boss_v5 ninslash_test_mech_worm)
   add_executable(ninslash_weapon_balance
     tools/weapon_balance.cpp
     $<TARGET_OBJECTS:game-shared>

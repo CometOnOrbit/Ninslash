@@ -670,7 +670,9 @@ void CHud::RenderBossBar()
 	const bool Strider = pDroid && pDroid->m_Type == DROIDTYPE_BOSSBULKHEAD;
 	const bool Seraph = pDroid && pDroid->m_Type == DROIDTYPE_BOSSARC;
 	const bool Monolith = pDroid && pDroid->m_Type == DROIDTYPE_BOSSVAULT;
-	const char *pName = Matriarch ? Localize("Skitter Matriarch") :
+	const bool Worm = pDroid && pDroid->m_Type == DROIDTYPE_BOSSWORM;
+	const char *pName = Worm ? Localize("Mech Worm") :
+		Matriarch ? Localize("Skitter Matriarch") :
 		Strider ? Localize("Bastion Strider") :
 		Seraph ? Localize("Storm Seraph") :
 		Monolith ? Localize("Siege Monolith") :
@@ -714,7 +716,7 @@ void CHud::RenderBossBar()
 	const char *apName[4] = {apPart[0], apPart[1], apPart[2], apPart[3]};
 	const int aValue[4] = {pStatus->m_Part0, pStatus->m_Part1, pStatus->m_Part2, pStatus->m_Part3};
 	const float PipW = (W - 12.0f) / 4.0f;
-	for(int i = 0; i < 4; i++)
+	for(int i = 0; i < (Worm ? 0 : 4); i++)
 	{
 		const float PipX = X + 6.0f + PipW * i;
 		const bool Broken = aValue[i] <= 0;

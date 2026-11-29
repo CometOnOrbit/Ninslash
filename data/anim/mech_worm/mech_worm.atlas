@@ -1,0 +1,75 @@
+mech_worm/mech_worm.png
+size: 1024,1024
+format: RGBA8888
+filter: Linear,Linear
+repeat: none
+body
+  rotate: false
+  xy: 278, 0
+  size: 232, 216
+  orig: 232, 216
+  offset: 0, 0
+  index: -1
+leg_up
+  rotate: false
+  xy: 839, 0
+  size: 35, 112
+  orig: 35, 112
+  offset: 0, 0
+  index: -1
+head
+  rotate: false
+  xy: 0, 0
+  size: 276, 231
+  orig: 276, 231
+  offset: 0, 0
+  index: -1
+tail
+  rotate: false
+  xy: 512, 0
+  size: 325, 172
+  orig: 325, 172
+  offset: 0, 0
+  index: -1
+mandible_up
+  rotate: false
+  xy: 0, 233
+  size: 149, 100
+  orig: 149, 100
+  offset: 0, 0
+  index: -1
+mandible_low
+  rotate: false
+  xy: 151, 233
+  size: 149, 100
+  orig: 149, 100
+  offset: 0, 0
+  index: -1
+leg_low
+  rotate: false
+  xy: 876, 0
+  size: 35, 112
+  orig: 35, 112
+  offset: 0, 0
+  index: -1
+glow
+  rotate: false
+  xy: 302, 233
+  size: 64, 64
+  orig: 64, 64
+  offset: 0, 0
+  index: -1
+piston_cyl
+  rotate: false
+  xy: 368, 233
+  size: 74, 40
+  orig: 74, 40
+  offset: 0, 0
+  index: -1
+piston_rod
+  rotate: false
+  xy: 444, 233
+  size: 90, 40
+  orig: 90, 40
+  offset: 0, 0
+  index: -1

@@ -89,6 +89,8 @@ void CSkelebank::Init(IStorage *pStorage)
 	AddAtlas("data/anim/siege_monolith/siege-monolith.atlas", IStorage::STORAGETYPE_CLIENT);
 	AddSkeleton("data/anim/skitter_matriarch/skitter-matriarch.json", IStorage::STORAGETYPE_CLIENT);
 	AddAtlas("data/anim/skitter_matriarch/skitter-matriarch.atlas", IStorage::STORAGETYPE_CLIENT);
+	AddSkeleton("data/anim/mech_worm/mech_worm.json", IStorage::STORAGETYPE_CLIENT);
+	AddAtlas("data/anim/mech_worm/mech_worm.atlas", IStorage::STORAGETYPE_CLIENT);
 }
 
 CSkelebank::~CSkelebank()

@@ -31,6 +31,7 @@
 #include <game/server/entities/droid_bastionstrider.h>
 #include <game/server/entities/droid_stormseraph.h>
 #include <game/server/entities/droid_siegemonolith.h>
+#include <game/server/entities/droid_mechworm.h>
 
 namespace
 {
@@ -88,6 +89,8 @@ int SelectBossType(int Depth)
 		Types[Count++] = DROIDTYPE_BOSSSTAR;
 	if(Depth >= 8) // I like this one so... Uuu
 		Types[Count++] = DROIDTYPE_BOSSSPLITTER;
+	if(Depth >= 10)
+		Types[Count++] = DROIDTYPE_BOSSWORM;
 	return Types[irandom(Count)];
 }
 
@@ -144,6 +147,8 @@ CDroid *SpawnDroid(CGameWorld *pWorld, vec2 Pos, int Type)
 		case DROIDTYPE_STALKERCRAWLER: return new CStalkerCrawler(pWorld, Pos);
 		case DROIDTYPE_TESLASTAR: return new CTeslaStar(pWorld, Pos);
 		case DROIDTYPE_CYCLONECRAWLER: return new CCycloneCrawler(pWorld, Pos);
+		case DROIDTYPE_MECHWORM:
+		case DROIDTYPE_BOSSWORM: return new CMechWorm(pWorld, Pos, Type);
 		default: return 0;
 	}
 }
@@ -164,7 +169,7 @@ CDroid *SpawnBoss(CGameWorld *pWorld, vec2 Pos, int Depth, int TypeHint)
 		Type = SelectBossType(Depth);
 
 	if(Type != DROIDTYPE_BOSSSTAR && Type != DROIDTYPE_BOSSSPLITTER && Type != DROIDTYPE_BOSSWARDEN &&
-	   Type != DROIDTYPE_BOSSANGLER && !IsIndustrialBoss(Type))
+	   Type != DROIDTYPE_BOSSANGLER && Type != DROIDTYPE_BOSSWORM && !IsIndustrialBoss(Type))
 		Type = DROIDTYPE_BOSSCRAWLER;
 	return SpawnDroid(pWorld, Pos, Type);
 }
@@ -182,6 +187,7 @@ CDroid *SpawnSpecialist(CGameWorld *pWorld, vec2 Pos, int Type)
 		case DROIDTYPE_STALKERCRAWLER:
 		case DROIDTYPE_TESLASTAR:
 		case DROIDTYPE_CYCLONECRAWLER:
+		case DROIDTYPE_MECHWORM:
 			return SpawnDroid(pWorld, Pos, Type);
 		default: return 0;
 	}
@@ -202,6 +208,7 @@ int DroidThreatCost(int Type)
 		case DROIDTYPE_RAILSTAR:
 		case DROIDTYPE_TESLASTAR:
 		case DROIDTYPE_CYCLONECRAWLER:
+		case DROIDTYPE_MECHWORM:
 			return 4;
 		default:
 			return 1;
@@ -233,7 +240,9 @@ float DroidSoundThreat(int Type)
 		case DROIDTYPE_RAILSTAR:
 		case DROIDTYPE_TESLASTAR:
 		case DROIDTYPE_CYCLONECRAWLER:
+		case DROIDTYPE_MECHWORM:
 			return 3.0f;
+		case DROIDTYPE_BOSSWORM: return 9.0f;
 		default: return 1.0f;
 	}
 }
@@ -255,7 +264,7 @@ SThreatBudgetResult SpawnThreatBudgetSpecialists(CGameWorld *pWorld,
 	const int SpendLimit = min(OrdinaryThreat, max(2, OrdinaryThreat / ThreatDivisor));
 	while(Result.m_EntitiesSpawned < MaxEntities && Result.m_ThreatSpent + 2 <= SpendLimit)
 	{
-		int aTypes[9];
+		int aTypes[10];
 		int NumTypes = 0;
 		aTypes[NumTypes++] = DROIDTYPE_SIEGEBREAKERCRAWLER;
 		aTypes[NumTypes++] = DROIDTYPE_SPLITCRAWLER;
@@ -268,6 +277,7 @@ SThreatBudgetResult SpawnThreatBudgetSpecialists(CGameWorld *pWorld,
 		{
 			aTypes[NumTypes++] = DROIDTYPE_KAMIKAZESTAR;
 			aTypes[NumTypes++] = DROIDTYPE_STALKERCRAWLER;
+			aTypes[NumTypes++] = DROIDTYPE_MECHWORM;
 		}
 		if(Depth >= 27)
 		{

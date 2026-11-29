@@ -4,6 +4,7 @@
 #include "droid_bastionstrider.h"
 #include "droid_stormseraph.h"
 #include "droid_siegemonolith.h"
+#include "droid_mechworm.h"
 #include <game/server/bosspool.h>
 #include <engine/shared/config.h>
 #include <game/industrial_boss_sockets.h>
@@ -659,7 +660,7 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 			if(!g_Config.m_Debug || !G->m_pController || !G->m_pController->IsCoop())
 				return;
 			const int K = pResult->GetInteger(0), CID = pResult->GetInteger(1);
-			if(K < 0 || K >= 4 || CID < 0 || CID >= MAX_CLIENTS)
+			if(K < 0 || K >= 6 || CID < 0 || CID >= MAX_CLIENTS)
 				return;
 			auto *C = G->GetPlayerChar(CID);
 			if(!C || !C->IsAlive())
@@ -677,6 +678,17 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 				return;
 			}
 			char Buf[256];
+			if(K >= 4)
+			{
+				// Slots 4/5: mech worm and its boss form. It drops from here into the ground.
+				auto *W = new CMechWorm(&G->m_World, Safe, K == 4 ? DROIDTYPE_MECHWORM : DROIDTYPE_BOSSWORM);
+				const vec2 PlayerPos = Safe + vec2(420, 40);
+				if(!G->Collision()->TestBox(PlayerPos, vec2(28, 56)))
+					C->Teleport(PlayerPos);
+				W->DebugState(Buf, sizeof(Buf));
+				G->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "ib_test", Buf);
+				return;
+			}
 			if(K == 0)
 			{
 				// Slot 0 (BOSSRAIL) is the Skitter Matriarch now.
@@ -703,7 +715,7 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 			G->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "ib_test", Buf);
 		},
 		pGame,
-		"DEBUG ONLY: spawn industrial kind 0..3 near human client");
+		"DEBUG ONLY: spawn industrial kind 0..3 (4/5 mech worm/boss worm) near human client");
 	pGame->Console()->Register(
 		"ib_test_action",
 		"i",
@@ -739,7 +751,7 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 			for(auto *E = G->m_World.FindFirst(CGameWorld::ENTTYPE_DROID); E; E = E->TypeNext())
 			{
 				auto *D = static_cast<CDroid *>(E);
-				if(IsIndustrialBoss(D->m_Type))
+				if(IsIndustrialBoss(D->m_Type) || IsMechWorm(D->m_Type))
 					D->TakeDamage(vec2(0, 0),
 								  clamp(R->GetInteger(0), 0, 1000000),
 								  CAttackSource::PlayerWeapon(CID, CWeaponCatalog::Static(SW_GUN1)),
@@ -776,11 +788,13 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 			for(auto *E = G->m_World.FindFirst(CGameWorld::ENTTYPE_DROID); E; E = E->TypeNext())
 			{
 				auto *D = static_cast<CDroid *>(E);
-				if(!IsIndustrialBoss(D->m_Type))
+				if(!IsIndustrialBoss(D->m_Type) && !IsMechWorm(D->m_Type))
 					continue;
 				++Count;
 				char Buf[256];
-				if(D->m_Type == DROIDTYPE_BOSSRAIL)
+				if(IsMechWorm(D->m_Type))
+					static_cast<CMechWorm *>(D)->DebugState(Buf, sizeof(Buf));
+				else if(D->m_Type == DROIDTYPE_BOSSRAIL)
 					static_cast<CSkitterMatriarch *>(D)->DebugState(Buf, sizeof(Buf));
 				else if(CBossV5 *B = dynamic_cast<CBossV5 *>(D))
 					B->DebugState(Buf, sizeof(Buf));

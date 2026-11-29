@@ -5418,6 +5418,9 @@ Jaw
 Skitter Matriarch
 == 裂甲母巢
 
+Mech Worm
+== 機械蠕蟲
+
 Fangs
 == 毒牙
 

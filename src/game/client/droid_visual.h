@@ -15,6 +15,7 @@ enum
 	DROID_DRAW_INDUSTRIAL,
 	DROID_DRAW_MATRIARCH,
 	DROID_DRAW_BOSSV5, // Bastion Strider, Storm Seraph, Siege Monolith
+	DROID_DRAW_WORM,
 };
 
 struct CDroidVisual
@@ -58,7 +59,8 @@ inline const CDroidVisual &DroidVisual(int Type)
 		{DROID_DRAW_BOSSV5, 1.0f, White, White, vec4(1.0f, 0.55f, 0.18f, 0.45f), 190.0f, false, false},
 		{DROID_DRAW_BOSSV5, 1.0f, White, White, vec4(0.35f, 0.75f, 1.0f, 0.45f), 200.0f, false, false},
 		{DROID_DRAW_BOSSV5, 1.0f, White, White, vec4(1.0f, 0.3f, 0.2f, 0.40f), 200.0f, false, false},
-
+		{DROID_DRAW_WORM, 0.22f, White, White, vec4(0.38f, 0.84f, 1.0f, 0.6f), 70.0f, false, false},
+		{DROID_DRAW_WORM, 0.36f, White, White, vec4(0.38f, 0.84f, 1.0f, 0.6f), 100.0f, false, false},
 	};
 	static const CDroidVisual s_None = {DROID_DRAW_NONE, 1.0f, White, White, NoLight, 0.0f, false, false};
 	if(Type < 0 || Type >= NUM_DROIDTYPES)

@@ -1,0 +1,925 @@
+{
+ "skeleton": {
+  "hash": "",
+  "spine": "3.6.37",
+  "width": 330,
+  "height": 231,
+  "images": "./"
+ },
+ "bones": [
+  {
+   "name": "root"
+  },
+  {
+   "name": "head",
+   "parent": "root"
+  },
+  {
+   "name": "jaw_up",
+   "parent": "head",
+   "x": 189.0,
+   "y": 63.45
+  },
+  {
+   "name": "jaw_low",
+   "parent": "head",
+   "x": 189.0,
+   "y": -63.45
+  }
+ ],
+ "slots": [
+  {
+   "name": "mandible_low",
+   "bone": "jaw_low",
+   "attachment": "mandible_low"
+  },
+  {
+   "name": "mandible_up",
+   "bone": "jaw_up",
+   "attachment": "mandible_up"
+  },
+  {
+   "name": "head",
+   "bone": "head",
+   "attachment": "head"
+  }
+ ],
+ "skins": {
+  "default": {
+   "mandible_low": {
+    "mandible_low": {
+     "x": 50.79,
+     "y": 3.07,
+     "width": 149,
+     "height": 100
+    }
+   },
+   "mandible_up": {
+    "mandible_up": {
+     "x": 50.79,
+     "y": -3.07,
+     "width": 149,
+     "height": 100
+    }
+   },
+   "head": {
+    "head": {
+     "x": 123.2,
+     "y": -0.8,
+     "width": 276,
+     "height": 231
+    }
+   }
+  }
+ },
+ "animations": {
+  "idle": {
+   "bones": {
+    "jaw_up": {
+     "rotate": [
+      {
+       "time": 0.0,
+       "angle": 2.0
+      },
+      {
+       "time": 0.0417,
+       "angle": 2.78
+      },
+      {
+       "time": 0.0833,
+       "angle": 3.55
+      },
+      {
+       "time": 0.125,
+       "angle": 4.28
+      },
+      {
+       "time": 0.1667,
+       "angle": 5.0
+      },
+      {
+       "time": 0.2083,
+       "angle": 5.62
+      },
+      {
+       "time": 0.25,
+       "angle": 6.24
+      },
+      {
+       "time": 0.2917,
+       "angle": 6.72
+      },
+      {
+       "time": 0.3333,
+       "angle": 7.2
+      },
+      {
+       "time": 0.375,
+       "angle": 7.5
+      },
+      {
+       "time": 0.4167,
+       "angle": 7.8
+      },
+      {
+       "time": 0.4583,
+       "angle": 7.9
+      },
+      {
+       "time": 0.5,
+       "angle": 8.0
+      },
+      {
+       "time": 0.5417,
+       "angle": 7.9
+      },
+      {
+       "time": 0.5833,
+       "angle": 7.8
+      },
+      {
+       "time": 0.625,
+       "angle": 7.5
+      },
+      {
+       "time": 0.6667,
+       "angle": 7.2
+      },
+      {
+       "time": 0.7083,
+       "angle": 6.72
+      },
+      {
+       "time": 0.75,
+       "angle": 6.24
+      },
+      {
+       "time": 0.7917,
+       "angle": 5.62
+      },
+      {
+       "time": 0.8333,
+       "angle": 5.0
+      },
+      {
+       "time": 0.875,
+       "angle": 4.28
+      },
+      {
+       "time": 0.9167,
+       "angle": 3.55
+      },
+      {
+       "time": 0.9583,
+       "angle": 2.78
+      },
+      {
+       "time": 1.0,
+       "angle": 2.0
+      },
+      {
+       "time": 1.0417,
+       "angle": 1.22
+      },
+      {
+       "time": 1.0833,
+       "angle": 0.45
+      },
+      {
+       "time": 1.125,
+       "angle": -0.28
+      },
+      {
+       "time": 1.1667,
+       "angle": -1.0
+      },
+      {
+       "time": 1.2083,
+       "angle": -1.62
+      },
+      {
+       "time": 1.25,
+       "angle": -2.24
+      },
+      {
+       "time": 1.2917,
+       "angle": -2.72
+      },
+      {
+       "time": 1.3333,
+       "angle": -3.2
+      },
+      {
+       "time": 1.375,
+       "angle": -3.5
+      },
+      {
+       "time": 1.4167,
+       "angle": -3.8
+      },
+      {
+       "time": 1.4583,
+       "angle": -3.9
+      },
+      {
+       "time": 1.5,
+       "angle": -4.0
+      },
+      {
+       "time": 1.5417,
+       "angle": -3.9
+      },
+      {
+       "time": 1.5833,
+       "angle": -3.8
+      },
+      {
+       "time": 1.625,
+       "angle": -3.5
+      },
+      {
+       "time": 1.6667,
+       "angle": -3.2
+      },
+      {
+       "time": 1.7083,
+       "angle": -2.72
+      },
+      {
+       "time": 1.75,
+       "angle": -2.24
+      },
+      {
+       "time": 1.7917,
+       "angle": -1.62
+      },
+      {
+       "time": 1.8333,
+       "angle": -1.0
+      },
+      {
+       "time": 1.875,
+       "angle": -0.28
+      },
+      {
+       "time": 1.9167,
+       "angle": 0.45
+      },
+      {
+       "time": 1.9583,
+       "angle": 1.22
+      },
+      {
+       "time": 2.0,
+       "angle": 2.0
+      }
+     ]
+    },
+    "jaw_low": {
+     "rotate": [
+      {
+       "time": 0.0,
+       "angle": -2.0
+      },
+      {
+       "time": 0.0417,
+       "angle": -2.78
+      },
+      {
+       "time": 0.0833,
+       "angle": -3.55
+      },
+      {
+       "time": 0.125,
+       "angle": -4.28
+      },
+      {
+       "time": 0.1667,
+       "angle": -5.0
+      },
+      {
+       "time": 0.2083,
+       "angle": -5.62
+      },
+      {
+       "time": 0.25,
+       "angle": -6.24
+      },
+      {
+       "time": 0.2917,
+       "angle": -6.72
+      },
+      {
+       "time": 0.3333,
+       "angle": -7.2
+      },
+      {
+       "time": 0.375,
+       "angle": -7.5
+      },
+      {
+       "time": 0.4167,
+       "angle": -7.8
+      },
+      {
+       "time": 0.4583,
+       "angle": -7.9
+      },
+      {
+       "time": 0.5,
+       "angle": -8.0
+      },
+      {
+       "time": 0.5417,
+       "angle": -7.9
+      },
+      {
+       "time": 0.5833,
+       "angle": -7.8
+      },
+      {
+       "time": 0.625,
+       "angle": -7.5
+      },
+      {
+       "time": 0.6667,
+       "angle": -7.2
+      },
+      {
+       "time": 0.7083,
+       "angle": -6.72
+      },
+      {
+       "time": 0.75,
+       "angle": -6.24
+      },
+      {
+       "time": 0.7917,
+       "angle": -5.62
+      },
+      {
+       "time": 0.8333,
+       "angle": -5.0
+      },
+      {
+       "time": 0.875,
+       "angle": -4.28
+      },
+      {
+       "time": 0.9167,
+       "angle": -3.55
+      },
+      {
+       "time": 0.9583,
+       "angle": -2.78
+      },
+      {
+       "time": 1.0,
+       "angle": -2.0
+      },
+      {
+       "time": 1.0417,
+       "angle": -1.22
+      },
+      {
+       "time": 1.0833,
+       "angle": -0.45
+      },
+      {
+       "time": 1.125,
+       "angle": 0.28
+      },
+      {
+       "time": 1.1667,
+       "angle": 1.0
+      },
+      {
+       "time": 1.2083,
+       "angle": 1.62
+      },
+      {
+       "time": 1.25,
+       "angle": 2.24
+      },
+      {
+       "time": 1.2917,
+       "angle": 2.72
+      },
+      {
+       "time": 1.3333,
+       "angle": 3.2
+      },
+      {
+       "time": 1.375,
+       "angle": 3.5
+      },
+      {
+       "time": 1.4167,
+       "angle": 3.8
+      },
+      {
+       "time": 1.4583,
+       "angle": 3.9
+      },
+      {
+       "time": 1.5,
+       "angle": 4.0
+      },
+      {
+       "time": 1.5417,
+       "angle": 3.9
+      },
+      {
+       "time": 1.5833,
+       "angle": 3.8
+      },
+      {
+       "time": 1.625,
+       "angle": 3.5
+      },
+      {
+       "time": 1.6667,
+       "angle": 3.2
+      },
+      {
+       "time": 1.7083,
+       "angle": 2.72
+      },
+      {
+       "time": 1.75,
+       "angle": 2.24
+      },
+      {
+       "time": 1.7917,
+       "angle": 1.62
+      },
+      {
+       "time": 1.8333,
+       "angle": 1.0
+      },
+      {
+       "time": 1.875,
+       "angle": 0.28
+      },
+      {
+       "time": 1.9167,
+       "angle": -0.45
+      },
+      {
+       "time": 1.9583,
+       "angle": -1.22
+      },
+      {
+       "time": 2.0,
+       "angle": -2.0
+      }
+     ]
+    }
+   }
+  },
+  "dig": {
+   "bones": {
+    "jaw_up": {
+     "rotate": [
+      {
+       "time": 0.0,
+       "angle": 4.0
+      },
+      {
+       "time": 0.0417,
+       "angle": 10.79
+      },
+      {
+       "time": 0.0833,
+       "angle": 14.59
+      },
+      {
+       "time": 0.125,
+       "angle": 14.59
+      },
+      {
+       "time": 0.1667,
+       "angle": 10.79
+      },
+      {
+       "time": 0.2083,
+       "angle": 4.0
+      },
+      {
+       "time": 0.25,
+       "angle": -2.79
+      },
+      {
+       "time": 0.2917,
+       "angle": -6.59
+      },
+      {
+       "time": 0.3333,
+       "angle": -6.59
+      },
+      {
+       "time": 0.375,
+       "angle": -2.79
+      },
+      {
+       "time": 0.4167,
+       "angle": 4.0
+      }
+     ]
+    },
+    "jaw_low": {
+     "rotate": [
+      {
+       "time": 0.0,
+       "angle": -4.0
+      },
+      {
+       "time": 0.0417,
+       "angle": -10.79
+      },
+      {
+       "time": 0.0833,
+       "angle": -14.59
+      },
+      {
+       "time": 0.125,
+       "angle": -14.59
+      },
+      {
+       "time": 0.1667,
+       "angle": -10.79
+      },
+      {
+       "time": 0.2083,
+       "angle": -4.0
+      },
+      {
+       "time": 0.25,
+       "angle": 2.79
+      },
+      {
+       "time": 0.2917,
+       "angle": 6.59
+      },
+      {
+       "time": 0.3333,
+       "angle": 6.59
+      },
+      {
+       "time": 0.375,
+       "angle": 2.79
+      },
+      {
+       "time": 0.4167,
+       "angle": -4.0
+      }
+     ]
+    }
+   }
+  },
+  "bite": {
+   "bones": {
+    "head": {
+     "rotate": [
+      {
+       "time": 0.0,
+       "angle": 0
+      },
+      {
+       "time": 0.0417,
+       "angle": 0.63
+      },
+      {
+       "time": 0.0833,
+       "angle": 1.27
+      },
+      {
+       "time": 0.125,
+       "angle": 1.9
+      },
+      {
+       "time": 0.1667,
+       "angle": 2.54
+      },
+      {
+       "time": 0.2083,
+       "angle": 3.17
+      },
+      {
+       "time": 0.25,
+       "angle": 3.81
+      },
+      {
+       "time": 0.2917,
+       "angle": 1.65
+      },
+      {
+       "time": 0.3333,
+       "angle": -1.71
+      },
+      {
+       "time": 0.375,
+       "angle": -3.76
+      },
+      {
+       "time": 0.4167,
+       "angle": -3.01
+      },
+      {
+       "time": 0.4583,
+       "angle": -2.26
+      },
+      {
+       "time": 0.5,
+       "angle": -1.5
+      },
+      {
+       "time": 0.5417,
+       "angle": -0.75
+      },
+      {
+       "time": 0.5833,
+       "angle": 0
+      }
+     ]
+    },
+    "jaw_up": {
+     "rotate": [
+      {
+       "time": 0.0,
+       "angle": -8
+      },
+      {
+       "time": 0.0417,
+       "angle": 1.21
+      },
+      {
+       "time": 0.0833,
+       "angle": 10.41
+      },
+      {
+       "time": 0.125,
+       "angle": 19.62
+      },
+      {
+       "time": 0.1667,
+       "angle": 28.83
+      },
+      {
+       "time": 0.2083,
+       "angle": 38.03
+      },
+      {
+       "time": 0.25,
+       "angle": 47.24
+      },
+      {
+       "time": 0.2917,
+       "angle": 31.76
+      },
+      {
+       "time": 0.3333,
+       "angle": 5.71
+      },
+      {
+       "time": 0.375,
+       "angle": -10.73
+      },
+      {
+       "time": 0.4167,
+       "angle": -6.76
+      },
+      {
+       "time": 0.4583,
+       "angle": -2.79
+      },
+      {
+       "time": 0.5,
+       "angle": -3.71
+      },
+      {
+       "time": 0.5417,
+       "angle": -5.86
+      },
+      {
+       "time": 0.5833,
+       "angle": -8
+      }
+     ]
+    },
+    "jaw_low": {
+     "rotate": [
+      {
+       "time": 0.0,
+       "angle": 8
+      },
+      {
+       "time": 0.0417,
+       "angle": -1.21
+      },
+      {
+       "time": 0.0833,
+       "angle": -10.41
+      },
+      {
+       "time": 0.125,
+       "angle": -19.62
+      },
+      {
+       "time": 0.1667,
+       "angle": -28.83
+      },
+      {
+       "time": 0.2083,
+       "angle": -38.03
+      },
+      {
+       "time": 0.25,
+       "angle": -47.24
+      },
+      {
+       "time": 0.2917,
+       "angle": -31.76
+      },
+      {
+       "time": 0.3333,
+       "angle": -5.71
+      },
+      {
+       "time": 0.375,
+       "angle": 10.73
+      },
+      {
+       "time": 0.4167,
+       "angle": 6.76
+      },
+      {
+       "time": 0.4583,
+       "angle": 2.79
+      },
+      {
+       "time": 0.5,
+       "angle": 3.71
+      },
+      {
+       "time": 0.5417,
+       "angle": 5.86
+      },
+      {
+       "time": 0.5833,
+       "angle": 8
+      }
+     ]
+    }
+   }
+  },
+  "hurt": {
+   "bones": {
+    "head": {
+     "rotate": [
+      {
+       "time": 0.0,
+       "angle": 0
+      },
+      {
+       "time": 0.0417,
+       "angle": -4.0
+      },
+      {
+       "time": 0.0833,
+       "angle": -8.0
+      },
+      {
+       "time": 0.125,
+       "angle": -3.67
+      },
+      {
+       "time": 0.1667,
+       "angle": 0.67
+      },
+      {
+       "time": 0.2083,
+       "angle": 5.0
+      },
+      {
+       "time": 0.25,
+       "angle": 4.0
+      },
+      {
+       "time": 0.2917,
+       "angle": 3.0
+      },
+      {
+       "time": 0.3333,
+       "angle": 2.0
+      },
+      {
+       "time": 0.375,
+       "angle": 1.0
+      },
+      {
+       "time": 0.4167,
+       "angle": 0
+      }
+     ]
+    },
+    "jaw_up": {
+     "rotate": [
+      {
+       "time": 0.0,
+       "angle": -8
+      },
+      {
+       "time": 0.0417,
+       "angle": 9.2
+      },
+      {
+       "time": 0.0833,
+       "angle": 26.4
+      },
+      {
+       "time": 0.125,
+       "angle": 31.43
+      },
+      {
+       "time": 0.1667,
+       "angle": 24.29
+      },
+      {
+       "time": 0.2083,
+       "angle": 17.14
+      },
+      {
+       "time": 0.25,
+       "angle": 10.0
+      },
+      {
+       "time": 0.2917,
+       "angle": 5.5
+      },
+      {
+       "time": 0.3333,
+       "angle": 1.0
+      },
+      {
+       "time": 0.375,
+       "angle": -3.5
+      },
+      {
+       "time": 0.4167,
+       "angle": -8
+      }
+     ]
+    },
+    "jaw_low": {
+     "rotate": [
+      {
+       "time": 0.0,
+       "angle": 8
+      },
+      {
+       "time": 0.0417,
+       "angle": -9.2
+      },
+      {
+       "time": 0.0833,
+       "angle": -26.4
+      },
+      {
+       "time": 0.125,
+       "angle": -31.43
+      },
+      {
+       "time": 0.1667,
+       "angle": -24.29
+      },
+      {
+       "time": 0.2083,
+       "angle": -17.14
+      },
+      {
+       "time": 0.25,
+       "angle": -10.0
+      },
+      {
+       "time": 0.2917,
+       "angle": -5.5
+      },
+      {
+       "time": 0.3333,
+       "angle": -1.0
+      },
+      {
+       "time": 0.375,
+       "angle": 3.5
+      },
+      {
+       "time": 0.4167,
+       "angle": 8
+      }
+     ]
+    }
+   }
+  }
+ }
+}
