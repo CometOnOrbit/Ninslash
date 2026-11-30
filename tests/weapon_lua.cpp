@@ -4,6 +4,7 @@
 #include <engine/shared/mod_api.h>
 #include <game/localization.h>
 #include <generated/game_data.h>
+#include <game/scissors.h>
 
 #include <assert.h>
 #include <math.h>
@@ -283,6 +284,13 @@ int main()
 		   WeaponHasBehavior(Flail.m_Definition, WEAPON_BEHAVIOR_MELEE) &&
 		   Flail.m_Combat.m_FiringType == WFT_CHARGE &&
 		   SPRITE_WEAPON_STATIC1 + Flail.m_Visual.m_StaticSprite == SPRITE_WEAPON_FLAIL);
+	CResolvedWeaponProfile Scissors;
+	assert(CWeaponCatalog::TryResolve(CWeaponCatalog::Static(SW_SCISSORS), &Scissors) &&
+		   WeaponHasBehavior(Scissors.m_Definition, WEAPON_BEHAVIOR_SCISSORS) &&
+		   WeaponHasBehavior(Scissors.m_Definition, WEAPON_BEHAVIOR_MELEE) &&
+		   Scissors.m_Combat.m_FiringType == WFT_CHARGE &&
+		   Scissors.m_Visual.m_ProjectileOffset.x == SCISSORS_REACH &&
+		   SPRITE_WEAPON_STATIC1 + Scissors.m_Visual.m_StaticSprite == SPRITE_WEAPON_SCISSORS);
 	CWeaponVisualProfile AttackVisual;
 	assert(CWeaponCatalog::TryResolveAttack(CAttackSource::Droid(-1, DROIDTYPE_WALKER), 0, &AttackVisual) &&
 		   AttackVisual.m_ImpactEffect == WEAPON_IMPACT_EFFECT_ELECTRIC);
@@ -326,12 +334,12 @@ int main()
 	ValidateLegacyRangedMechanics();
 	const uint64_t CombatDigest = OfficialCombatDigest();
 	const uint64_t VisualDigest = OfficialVisualDigest();
-	if(CombatDigest != 0x1b3098b0ffa6476aULL)
+	if(CombatDigest != 0x19107c7996364081ULL)
 		fprintf(stderr, "official combat digest: 0x%016llx\n", (unsigned long long)CombatDigest);
-	assert(CombatDigest == 0x1b3098b0ffa6476aULL);
-	if(VisualDigest != 0xa4aab5f01193896dULL)
+	assert(CombatDigest == 0x19107c7996364081ULL);
+	if(VisualDigest != 0x6c4cccf5b8d20a8dULL)
 		fprintf(stderr, "official visual digest: 0x%016llx\n", (unsigned long long)VisualDigest);
-	assert(VisualDigest == 0xa4aab5f01193896dULL);
+	assert(VisualDigest == 0x6c4cccf5b8d20a8dULL);
 	CResolvedWeaponProfile HeavyStandard, HeavyScatter, HeavyLong, HeavyAutomatic, HeavyCharge;
 	assert(CWeaponCatalog::TryResolve(CWeaponCatalog::Modular(PART1_BASE3, PART2_BARREL1), &HeavyStandard));
 	assert(CWeaponCatalog::TryResolve(CWeaponCatalog::Modular(PART1_BASE3, PART2_BARREL2), &HeavyScatter));

@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""Windows Debug client/server smoke for the flail and the Flail Brute.
+"""Windows Debug client/server smoke for the dropped charge weapons and their carriers.
+
+Usage: test_carrier_runtime_windows.py [flail|scissors]
 
 Launches the real server and SDL/OpenGL client from build-v4, turns the nearest invasion bot into a
-Flail Brute with the debug-only ib_test_flail command, captures it whirling and striking, kills it as
-the client, walks the client onto the dropped flail, equips it and swings it with real mouse input.
+carrier (Flail Brute / Snipper) with the debug-only ib_test_carrier command, captures it charging and
+striking, snips it dead as the client (a severed part flies off), walks the client onto the dropped
+weapon, equips it and uses it with real mouse input. The scissors run also cuts down a plain bot in
+front of the client to capture more severed parts.
 """
-import ctypes, json, os, re, socket, subprocess, time
+import ctypes, json, os, re, socket, subprocess, sys, time
 from ctypes import wintypes
 from pathlib import Path
 from PIL import ImageGrab
 
+WEAPON = sys.argv[1] if len(sys.argv) > 1 else 'flail'
+WEAPON_ID = ['flail', 'scissors'].index(WEAPON)
 R = Path(__file__).resolve().parents[1]
 B = R / 'build-v4'
-OUT = R / 'design/flail/runtime-smoke'
+OUT = R / 'design' / WEAPON / 'runtime-smoke'
 OUT.mkdir(parents=True, exist_ok=True)
-WORK = B / 'flail-runtime-windows'
+WORK = B / (WEAPON + '-runtime-windows')
 WORK.mkdir(parents=True, exist_ok=True)
 processes, logs, transcript, frames = [], [], [], []
 s = None
@@ -118,12 +124,12 @@ try:
         time.sleep(wait)
         return out + drain()
 
-    def flail(mode, wait=.12):
-        return re.findall(r'flail(?:brute|pickup|client)[ =][^\n]*', cmd(f'ib_test_flail {mode} 0', wait))
+    def carrier(mode, wait=.12):
+        return re.findall(r'carrier(?:pickup|client)?[ =][^\n]*', cmd(f'ib_test_carrier {WEAPON_ID} {mode} 0', wait))
 
     client = launch('client', B / 'ninslash.exe',
                     f'cl_cpu_throttle 0; gfx_fullscreen 0; gfx_borderless 0; gfx_screen_width 1280; gfx_screen_height 800; '
-                    f'gfx_refresh_rate 60; snd_enable 0; player_name FlailQA; connect 127.0.0.1:{game_port}')
+                    f'gfx_refresh_rate 60; snd_enable 0; player_name CarrierQA; connect 127.0.0.1:{game_port}')
     end = time.monotonic() + 40
     while 'client=0 health=' not in cmd('ib_test_state', .3):
         if client.poll() is not None or time.monotonic() > end:
@@ -139,41 +145,43 @@ try:
     # Invasion bots arrive over the first seconds of the level.
     end = time.monotonic() + 40
     while True:
-        made = flail(0, .5)
-        if any(m.startswith('flailbrute') for m in made):
+        made = carrier(0, .5)
+        if any(m.startswith('carrier hp=') for m in made):
             break
         if time.monotonic() > end:
-            raise RuntimeError('no bot to turn into a flail brute: %r' % made)
+            raise RuntimeError('no bot to turn into a carrier: %r' % made)
         time.sleep(1)
-    states = {'brute': made}
+    states = {'carrier': made}
 
-    # Free AI: it closes in, whirls and lets go when the ball would reach the client.
+    # Free AI: it closes in, charges and lets go once the client is in reach.
     charges = []
     for i in range(30):
         cmd('ib_test_refill', 0)
-        capture(hwnd, f'brute-{i:02d}')
-        state = flail(9, 0)
-        states['brute'] += state
-        charges += [int(c) for c in re.findall(r'flailbrute hp=\d+ charge=(\d+)', ' '.join(state))]
+        capture(hwnd, f'carrier-{i:02d}')
+        state = carrier(9, 0)
+        states['carrier'] += state
+        charges += [int(c) for c in re.findall(r'carrier hp=\d+ charge=(\d+)', ' '.join(state))]
         time.sleep(.12)
     assert max(charges) > 0 and 0 in charges, charges
 
-    after = flail(1, .8)
-    capture(hwnd, 'brute-killed')
+    after = carrier(1, 0)
+    for i in range(8):
+        capture(hwnd, f'carrier-killed-{i}')
+        time.sleep(.08)
     states['drop'] = after
-    # Other brutes may have spawned meanwhile (still spawn-protected); the killed one must drop its flail.
-    assert any(m.startswith('flailpickup') for m in after), after
+    # Other carriers may have spawned meanwhile (still spawn-protected); the killed one must drop its weapon.
+    assert any(m.startswith('carrierpickup') for m in after), after
 
-    flail(2, .6)
+    carrier(2, .6)
     cmd('ib_test_refill', 0)
-    states['pick'] = flail(3, .6)
+    states['pick'] = carrier(3, .6)
     assert any('owns=1 active=1' in m for m in states['pick']), states['pick']
     for i in range(4):
         cmd('ib_test_refill', 0)
         capture(hwnd, f'held-idle-{i}')
         time.sleep(.15)
 
-    # Real input: hold to whirl, release to throw the ball. Windows only hands focus over to a
+    # Real input: hold to charge, release to strike. Windows only hands focus over to a
     # process that just produced input, hence the Alt tap.
     fg_thread = u32.GetWindowThreadProcessId(u32.GetForegroundWindow(), None)
     me = ctypes.windll.kernel32.GetCurrentThreadId()
@@ -197,8 +205,8 @@ try:
         mouse(True)
         for i in range(8):
             time.sleep(.12)
-            capture(hwnd, f'held-whirl-{attempt}-{i}')
-            swing += flail(9, 0)
+            capture(hwnd, f'held-charge-{attempt}-{i}')
+            swing += carrier(9, 0)
         mouse(False)
         for i in range(10):
             capture(hwnd, f'held-strike-{attempt}-{i}')
@@ -208,13 +216,23 @@ try:
         cmd('ib_test_refill', 0)
         capture(hwnd, f'rest-{i}')
         time.sleep(.3)
+    if WEAPON == 'scissors':
+        for cut in range(10):
+            cmd('ib_test_refill', 0)
+            carrier(4, 0)
+            for i in range(8):
+                capture(hwnd, f'sever-{cut}-{i}')
+                time.sleep(.08)
+            time.sleep(.5)
     states['swing'] = swing
-    player_charges = [int(c) for c in re.findall(r'charge=(\d+)', ' '.join(m for m in swing if m.startswith('flailclient')))]
+    player_charges = [int(c) for c in re.findall(r'charge=(\d+)', ' '.join(m for m in swing if m.startswith('carrierclient')))]
     assert server.poll() is None and client.poll() is None
-    report = {'status': 'PASS', 'environment': 'Windows Debug server + SDL/OpenGL client from build-v4', 'frames': frames,
-              'brute_charges': charges, 'player_charges': player_charges, 'client_focused': focused, 'states': states}
+    report = {'status': 'PASS', 'environment': 'Windows Debug server + SDL/OpenGL client from build-v4', 'weapon': WEAPON,
+              'frames': frames, 'carrier_charges': charges, 'player_charges': player_charges, 'client_focused': focused,
+              'states': states}
     (OUT / 'report.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf8')
-    print('FLAIL WINDOWS SMOKE PASS:', len(frames), 'frames; focused:', focused, 'player charge seen:', max(player_charges or [0]))
+    print(WEAPON.upper(), 'WINDOWS SMOKE PASS:', len(frames), 'frames; focused:', focused, 'player charge seen:',
+          max(player_charges or [0]))
 finally:
     mouse(False)
     if s:

@@ -1349,6 +1349,19 @@ void CGameContext::CreateDeath(vec2 Pos, int ClientID)
 	}
 }
 
+void CGameContext::CreateSever(vec2 Pos, int ClientID, int Part, int Angle)
+{
+	CNetEvent_Sever *pEvent = (CNetEvent_Sever *)m_Events.Create(NETEVENTTYPE_SEVER, sizeof(CNetEvent_Sever));
+	if(pEvent)
+	{
+		pEvent->m_X = (int)Pos.x;
+		pEvent->m_Y = (int)Pos.y;
+		pEvent->m_ClientID = ClientID;
+		pEvent->m_Part = Part;
+		pEvent->m_Angle = Angle;
+	}
+}
+
 void CGameContext::CreateSound(vec2 Pos, int Sound, int64 Mask)
 {
 	if(Sound < 0)

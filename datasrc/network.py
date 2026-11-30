@@ -734,6 +734,13 @@ Objects = [
 		NetIntAny("m_VelY"),
 		NetIntRange("m_Kind", 0, 15),
 	]),
+
+	# Scissors kill: the victim's ESeverPart (src/game/scissors.h) flies off towards m_Angle (degrees).
+	NetEvent("Sever:Common", [
+		NetIntRange("m_ClientID", 0, 'MAX_CHARACTERS-1'),
+		NetIntRange("m_Part", 0, 3),
+		NetIntAny("m_Angle"),
+	]),
 ]
 
 # todo: remove unnecessary ones

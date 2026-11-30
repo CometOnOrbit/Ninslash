@@ -9,6 +9,7 @@
 #include <generated/game_data.h>
 
 #include <game/flail.h>
+#include <game/scissors.h>
 #include <game/gamecore.h> // get_angle
 #include <game/npc.h>
 #include <game/pve/pve_roguelite.h>
@@ -713,23 +714,33 @@ void CPlayers::RenderPlayer(const CNetObj_Character *pPrevChar,
 
 	pCustomPlayerInfo->ChargeIntensity(Player.m_ChargeLevel);
 
-	if(HasWeapon && WeaponHasBehavior(WeaponDefinition, WEAPON_BEHAVIOR_FLAIL))
+	const bool IsFlail = HasWeapon && WeaponHasBehavior(WeaponDefinition, WEAPON_BEHAVIOR_FLAIL);
+	const bool IsScissors = HasWeapon && WeaponHasBehavior(WeaponDefinition, WEAPON_BEHAVIOR_SCISSORS);
+	if(IsFlail || IsScissors)
 	{
-		// ponytail: one probe under the wielder; a ball swung out over a ledge or slope uses this height too.
-		vec2 Ground = Position + vec2(0.0f, 128.0f);
-		Collision()->IntersectLine(Position, Ground, 0x0, &Ground);
-		pCustomPlayerInfo->m_FlailFloor = Ground.y;
-		pCustomPlayerInfo->m_FlailLiveCharge = max(0, Player.m_ChargeLevel);
-		if(Player.m_ChargeLevel > 0)
-			pCustomPlayerInfo->m_FlailCharge = Player.m_ChargeLevel;
-		if(Player.m_AttackTick != pCustomPlayerInfo->m_FlailAttackTick)
+		if(IsFlail)
 		{
-			pCustomPlayerInfo->m_FlailAttackTick = Player.m_AttackTick;
+			// ponytail: one probe under the wielder; a ball swung out over a ledge or slope uses this height too.
+			vec2 Ground = Position + vec2(0.0f, 128.0f);
+			Collision()->IntersectLine(Position, Ground, 0x0, &Ground);
+			pCustomPlayerInfo->m_FlailFloor = Ground.y;
+		}
+		pCustomPlayerInfo->m_HeldCharge = max(0, Player.m_ChargeLevel);
+		if(Player.m_ChargeLevel > 0)
+			pCustomPlayerInfo->m_ReleasedCharge = Player.m_ChargeLevel;
+		if(Player.m_AttackTick != pCustomPlayerInfo->m_SeenAttackTick)
+		{
+			pCustomPlayerInfo->m_SeenAttackTick = Player.m_AttackTick;
 			const int Age = Client()->GameTick() - Player.m_AttackTick;
 			if(Player.m_AttackTick && Age >= 0 && Age < FLAIL_STRIKE_TICKS)
 			{
-				pCustomPlayerInfo->m_Flail.Strike(pCustomPlayerInfo->m_FlailCharge);
-				pCustomPlayerInfo->m_Flail.m_StrikeAge = Age + IntraTick;
+				if(IsFlail)
+				{
+					pCustomPlayerInfo->m_Flail.Strike(pCustomPlayerInfo->m_ReleasedCharge);
+					pCustomPlayerInfo->m_Flail.m_StrikeAge = Age + IntraTick;
+				}
+				else
+					pCustomPlayerInfo->m_Scissors.Snip(Age + IntraTick);
 			}
 		}
 	}
@@ -1680,9 +1691,121 @@ vec3 CPlayers::GetColorV3(int v)
 	return HslToRgb(vec3(((v >> 16) & 0xff) / 255.0f, ((v >> 8) & 0xff) / 255.0f, 0.5f + (v & 0xff) / 255.0f * 0.5f));
 }
 
+static const float SEVERED_LIFE = 9.0f;
+
+void CPlayers::OnReset()
+{
+	for(auto &Severed : m_aSevered)
+		Severed.m_Part = -1;
+}
+
+void CPlayers::AddSevered(vec2 Pos, int ClientID, int Part, int Angle)
+{
+	const CTeeRenderInfo &Info = CustomStuff()->m_aPlayerInfo[ClientID].m_RenderInfo;
+	if(Info.m_HeadTexture < 0 || Part < 0 || Part >= NUM_SEVER_PARTS)
+		return;
+
+	CSeveredPart &S = m_aSevered[m_NextSevered];
+	m_NextSevered = (m_NextSevered + 1) % MAX_SEVERED;
+	const vec2 Dir = GetDirection(Angle * pi / 180.0f);
+	// Where the part sits on a standing tee (skeleton root at +16, scale 0.18; data/anim/player.json).
+	const vec2 aOffset[NUM_SEVER_PARTS] = {vec2(0, -29), vec2(-Dir.x * 14, -2), vec2(-Dir.x * 9, 11), vec2(0, -38)};
+	S.m_Info = Info;
+	S.m_Part = Part;
+	S.m_Pos = Pos + aOffset[Part];
+	S.m_Vel = normalize(Dir + vec2(0, Part == SEVER_TOPPER ? -2.0f : -1.2f)) * (450.0f + frandom() * 250.0f);
+	S.m_Rot = 0.0f;
+	S.m_RotSpeed = (Dir.x < 0 ? -1.0f : 1.0f) * (7.0f + frandom() * 7.0f);
+	S.m_Age = 0.0f;
+	S.m_Flip = Dir.x > 0;
+	S.m_Blood = CustomStuff()->BloodColor(ClientID);
+
+	if(g_Config.m_GoreBlood > 0 && Part != SEVER_TOPPER)
+		for(int i = 0; i < 14; i++)
+			m_pClient->m_pEffects->Blood(S.m_Pos,
+				normalize(vec2(frandom() - 0.5f, -frandom())) * (1.0f + frandom() * 2.0f) + Dir,
+				S.m_Blood);
+}
+
+void CPlayers::RenderSevered()
+{
+	const float Dt = Client()->RenderFrameTime();
+	// Collision box and draw size of each part, and how high its pivot sits above the box bottom.
+	const vec2 aBox[NUM_SEVER_PARTS] = {vec2(30, 30), vec2(16, 16), vec2(20, 14), vec2(26, 18)};
+	for(auto &S : m_aSevered)
+	{
+		if(S.m_Part < 0)
+			continue;
+		S.m_Age += Dt;
+		if(S.m_Age > SEVERED_LIFE)
+		{
+			S.m_Part = -1;
+			continue;
+		}
+
+		if(Dt > 0.0f)
+		{
+			S.m_Vel.y += 1600.0f * Dt;
+			vec2 Move = S.m_Vel * Dt;
+			Collision()->MoveBox(&S.m_Pos, &Move, aBox[S.m_Part], 0.35f);
+			S.m_Vel = Move / Dt;
+			const float Half = aBox[S.m_Part].y / 2 + 2;
+			if(Collision()->CheckPoint(S.m_Pos.x, S.m_Pos.y + Half))
+			{
+				// Rolls to a stop on the ground instead of spinning in place.
+				S.m_Vel.x *= powf(0.05f, Dt);
+				S.m_RotSpeed = S.m_Vel.x / (aBox[S.m_Part].x / 2);
+			}
+			else if(S.m_Age < 0.8f && g_Config.m_GoreBlood > 0 && S.m_Part != SEVER_TOPPER && frandom() < 0.6f)
+				m_pClient->m_pEffects->Blood(S.m_Pos, -normalize(S.m_Vel + vec2(0, 0.01f)) * 0.6f, S.m_Blood);
+			S.m_Rot += S.m_RotSpeed * Dt;
+		}
+
+		const float Alpha = clamp(SEVERED_LIFE - S.m_Age, 0.0f, 1.0f);
+		const float Mirror = S.m_Flip ? -1.0f : 1.0f;
+		const vec2 X = GetDirection(S.m_Rot), Y(-X.y, X.x);
+		// One layer of the part: texture, UV rect, tint, offset from the pivot (facing right) and size.
+		auto Layer = [&](int Texture, float u0, float u1, vec4 Color, vec2 Offset, vec2 Size)
+		{
+			const vec2 P = S.m_Pos + X * (Offset.x * Mirror) + Y * Offset.y;
+			Graphics()->TextureSet(Texture);
+			Graphics()->QuadsBegin();
+			Graphics()->SetColor(Color.r, Color.g, Color.b, Alpha);
+			Graphics()->QuadsSetRotation(S.m_Rot);
+			Graphics()->QuadsSetSubset(u0, 0, u1, 1);
+			IGraphics::CQuadItem Quad(P.x, P.y, Size.x * Mirror, Size.y);
+			Graphics()->QuadsDraw(&Quad, 1);
+			Graphics()->QuadsEnd();
+		};
+		const CTeeRenderInfo &I = S.m_Info;
+		const vec4 White(1, 1, 1, 1);
+		// Head, eye and hat attachment sizes and offsets from data/anim/player.json at scale 0.18.
+		switch(S.m_Part)
+		{
+		case SEVER_HEAD:
+			Layer(I.m_HeadTexture, 0.0f, 0.5f, I.m_ColorSkin, vec2(0, 0), vec2(55, 55));
+			Layer(I.m_HeadTexture, 0.5f, 1.0f, White, vec2(0, 0), vec2(55, 55));
+			Layer(I.m_EyeTexture, 0.75f, 1.0f, White, vec2(4.6f, 2.3f), vec2(55, 28));
+			if(I.m_TopperTexture >= 0)
+				Layer(I.m_TopperTexture, 0.0f, 1.0f, I.m_ColorTopper, vec2(0, -8.6f), vec2(110, 110));
+			break;
+		case SEVER_HAND:
+			Layer(I.m_HandTexture, 0.0f, 0.25f, I.m_ColorSkin, vec2(0, 0), vec2(32, 32));
+			break;
+		case SEVER_FOOT:
+			Layer(I.m_FootTexture, 0.0f, 1.0f, I.m_ColorFeet, vec2(0, 0), vec2(28, 28));
+			break;
+		case SEVER_TOPPER:
+			Layer(I.m_TopperTexture, 0.0f, 1.0f, I.m_ColorTopper, vec2(0, 8.6f), vec2(110, 110));
+			break;
+		}
+	}
+}
+
 void CPlayers::OnRender()
 {
 	CustomStuff()->ClearImpacts();
+	RenderSevered();
 
 	// const int aTeamColors[2] = {2555648, 8912640};
 	// const int aTeamFeetColors[2] = {65280, 10354432};

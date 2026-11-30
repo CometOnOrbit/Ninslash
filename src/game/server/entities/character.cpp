@@ -5,6 +5,7 @@
 #include <game/server/gamecontext.h>
 #include <game/input_buffer.h>
 #include <game/mapitems.h>
+#include <game/scissors.h>
 
 #include "character.h"
 #include "weapon.h"
@@ -2510,7 +2511,22 @@ void CCharacter::Die(const CAttackSource &Source, bool SkipKillMessage, bool IsT
 		GameServer()->m_World.m_Core.m_apCharacters[Index] = 0;
 
 	if(CoreIndex() >= 0 && ((Killer >= 0 && !GameSource) || !m_IsBot))
+	{
+		CWeaponDefinition Definition;
+		if(Source.m_Kind == EAttackSourceKind::PlayerWeapon &&
+		   CWeaponCatalog::TryGetDefinition(Source.m_Weapon.m_DefinitionId, &Definition) &&
+		   WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_SCISSORS))
+		{
+			const char *pTopper = m_pPlayer ? m_pPlayer->m_TeeInfos.m_TopperName : m_TeeInfos.m_TopperName;
+			const CCharacter *pKiller = GameServer()->GetPlayerChar(Killer);
+			const vec2 Away = pKiller && pKiller != this ? m_Pos - pKiller->m_Pos : vec2(0, -1);
+			GameServer()->CreateSever(m_Pos,
+				CoreIndex(),
+				PickSeverPart(rand(), pTopper[0] && str_comp(pTopper, "none") != 0),
+				round_to_int(GetAngle(Away) * 180.0f / pi));
+		}
 		GameServer()->CreateDeath(m_Pos, CoreIndex());
+	}
 
 	if(Killer >= 0 && Killer < MAX_CLIENTS && !GameSource && Source.m_Kind != EAttackSourceKind::Building)
 		GameServer()->CreateSoundGlobal(SOUND_KILL, Killer);

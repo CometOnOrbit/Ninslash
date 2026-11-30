@@ -57,6 +57,26 @@ static void ApplyFlailBruteSkin(CCharacter *pChr)
 	pChr->SetAISkin();
 }
 
+static const float SNIPPER_CHANCE = 0.12f;
+
+// Pale tailor with bony fingers and a black mop, in a purple coat.
+static void ApplySnipperSkin(CCharacter *pChr)
+{
+	CAISkin &Skin = pChr->m_AISkin;
+	str_copy(Skin.m_aName, "Snipper", sizeof(Skin.m_aName));
+	str_copy(Skin.m_aHead, "default", sizeof(Skin.m_aHead));
+	str_copy(Skin.m_aBody, "BELT", sizeof(Skin.m_aBody));
+	str_copy(Skin.m_aHand, "bone", sizeof(Skin.m_aHand));
+	str_copy(Skin.m_aFoot, "default", sizeof(Skin.m_aFoot));
+	str_copy(Skin.m_aTopper, "emo", sizeof(Skin.m_aTopper));
+	str_copy(Skin.m_aEye, "zombie", sizeof(Skin.m_aEye));
+	Skin.m_ColorSkin = (40 << 16) | (40 << 8) | 215;
+	Skin.m_ColorBody = (190 << 16) | (90 << 8) | 70;
+	Skin.m_ColorTopper = (0 << 16) | (0 << 8) | 25;
+	Skin.m_ColorFoot = (0 << 16) | (0 << 8) | 40;
+	pChr->SetAISkin();
+}
+
 enum EInvasionMapTemplate
 {
 	INV_MAP_UNKNOWN = -1,
@@ -794,10 +814,16 @@ void CGameControllerInvasion::OnCharacterSpawn(CCharacter *pChr, bool RequestAI)
 			if(!UseElite && g_Config.m_SvMapGenLevel > 15 && frandom() < 0.15f)
 				UseElite = frandom() < 0.45f;
 			EInvasionSkinId Profile = InvasionSkinForWave(m_QuestWaveType, Level, UseElite);
-			if(!UseElite && g_Config.m_SvMapGenLevel >= 2 && frandom() < FLAIL_BRUTE_CHANCE)
+			const float CarrierRoll = frandom();
+			if(!UseElite && g_Config.m_SvMapGenLevel >= 2 && CarrierRoll < FLAIL_BRUTE_CHANCE)
 			{
 				Profile = INVASION_SKIN_FLAIL_BRUTE;
 				ApplyFlailBruteSkin(pChr);
+			}
+			else if(!UseElite && CarrierRoll >= 1.0f - SNIPPER_CHANCE)
+			{
+				Profile = INVASION_SKIN_SNIPPER;
+				ApplySnipperSkin(pChr);
 			}
 			pChr->m_pAI = new CInvasionAI(GameServer(), pChr, Level, Profile);
 
@@ -2244,15 +2270,18 @@ void CGameControllerInvasion::DebugBossState(char *pBuffer, int Size)
 		GameServer()->m_apPlayers[1] ? GameServer()->m_apPlayers[1]->GetGold() : -1);
 }
 
-void CGameControllerInvasion::DebugMakeFlailBrute(CCharacter *pBot)
+void CGameControllerInvasion::DebugMakeCarrier(CCharacter *pBot, bool Scissors)
 {
 	CWeapon *pActive = pBot->GetWeapon();
 	pBot->ReleaseWeapons();
 	if(pActive)
 		pActive->Clear();
 	delete pBot->m_pAI;
-	ApplyFlailBruteSkin(pBot);
-	pBot->m_pAI = new CInvasionAI(GameServer(), pBot, 3, INVASION_SKIN_FLAIL_BRUTE);
+	if(Scissors)
+		ApplySnipperSkin(pBot);
+	else
+		ApplyFlailBruteSkin(pBot);
+	pBot->m_pAI = new CInvasionAI(GameServer(), pBot, 3, Scissors ? INVASION_SKIN_SNIPPER : INVASION_SKIN_FLAIL_BRUTE);
 	pBot->m_pAI->OnCharacterSpawn(pBot);
 }
 #endif

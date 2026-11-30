@@ -1384,3 +1384,9 @@ container.sprites.Add(Sprite("flail_handle", set_weapons, 4, 32, 3, 1))
 container.sprites.Add(Sprite("flail_ball", set_weapons, 8, 32, 2, 2))
 container.sprites.Add(Sprite("flail_link", set_weapons, 10, 32, 1, 1))
 container.sprites.Add(Sprite("flail_link_side", set_weapons, 11, 32, 1, 1))
+
+# Scissors: icon plus one blade half (drawn twice, mirrored) and the pivot screw
+# (art: design/scissors/build_scissors.py).
+container.sprites.Add(Sprite("weapon_scissors", set_weapons, 8, 20, 4, 4))
+container.sprites.Add(Sprite("scissors_half", set_weapons, 8, 24, 4, 2))
+container.sprites.Add(Sprite("scissors_pivot", set_weapons, 12, 20, 1, 1))

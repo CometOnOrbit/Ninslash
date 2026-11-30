@@ -94,7 +94,8 @@ static const char *s_TipText[NUM_STATIC_WEAPONS] = {"Repair tool",
 													"Ball",
 													"Flash grenade",
 													"Blind grenade",
-													"Flail"};
+													"Flail",
+													"Scissors"};
 
 static const char *WeaponDisplayName(const CWeaponSpec &Spec, char *pBuffer, int BufferSize)
 {

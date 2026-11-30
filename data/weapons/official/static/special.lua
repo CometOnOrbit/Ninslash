@@ -196,3 +196,38 @@ weapon.define {
     static_sprite = 636,
   },
 }
+
+-- Hold to open the blades, release to snip shut in front of you; a kill with it cuts off one of the
+-- victim's parts (src/game/scissors.h). Dropped by snippers; not in the random weapon pool.
+weapon.define {
+  id = "official:static:scissors",
+  schema = 4,
+  behavior = {"melee", "scissors"},
+  kind = weapon.kind.static,
+  static_type = weapon.static.scissors,
+  max_level = 0,
+
+  combat_template = weapon.combat.charge,
+  visual_template = weapon.visual.item,
+
+  combat = {
+    fire_rate = 420,
+    full_auto = true,
+    projectile_damage = 30,
+    projectile_knockback = 4,
+    melee_hit_radius = 46,
+    ai_attack_range = 160,
+    cursor_weapon = weapon.curve.cycle {3, 9, 5, 1, 7},
+    cost = weapon.curve.integer_linear(10, 1350, 15),
+    auto_pick = true,
+    charge_power_min = 0.5,
+    charge_power_max = 2.6,
+  },
+  visuals = {
+    visual_size = {4, 4},
+    render_offset_x = 8,
+    projectile_offset = {44, 0},
+    fire_sound = 3,
+    static_sprite = 641,
+  },
+}

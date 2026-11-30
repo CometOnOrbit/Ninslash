@@ -2601,6 +2601,8 @@ void CRenderTools::RenderFreeHand(
 		SetShadersForWeapon(PlayerInfo);
 		if(Resolved && WeaponHasBehavior(WeaponProfile.m_Definition, WEAPON_BEHAVIOR_FLAIL))
 			RenderFlail(PlayerInfo, Pos, p + HandPos, d, Dir);
+		else if(Resolved && WeaponHasBehavior(WeaponProfile.m_Definition, WEAPON_BEHAVIOR_SCISSORS))
+			RenderScissors(PlayerInfo, p + HandPos, d);
 		else
 			RenderWeapon(PlayerInfo->m_Weapon, p + HandPos, wd, WEAPON_GAME_SIZE, true, Flags);
 		SetShadersForPlayer(PlayerInfo);
@@ -2626,6 +2628,45 @@ void CRenderTools::RenderFreeHand(
 	Graphics()->QuadsEnd();
 }
 
+// Server ticks since the held special weapon was last drawn, capped so a stall doesn't fast-forward it.
+static float HeldAnimDt(CPlayerInfo *PlayerInfo)
+{
+	const int64 Now = time_get();
+	const float Dt = PlayerInfo->m_HeldAnimTime ? (Now - PlayerInfo->m_HeldAnimTime) * 50.0f / time_freq() : 0.0f;
+	PlayerInfo->m_HeldAnimTime = Now;
+	return clamp(Dt, 0.0f, 5.0f);
+}
+
+void CRenderTools::RenderScissors(CPlayerInfo *PlayerInfo, vec2 Grip, vec2 HandDir)
+{
+	// Half sprite geometry (design/scissors/build_scissors.py), in atlas px: pivot 56 px from the left
+	// edge, finger ring at 21 px, so the sprite centre sits 8 px ahead of the pivot.
+	const float Scale = WEAPON_GAME_SIZE * 1.25f / 32.0f;
+	CScissorsAnim &Anim = PlayerInfo->m_Scissors;
+	Anim.Step(PlayerInfo->m_HeldCharge, HeldAnimDt(PlayerInfo));
+	const float Aim = GetAngle(HandDir);
+	const vec2 Pivot = Grip + HandDir * ((56 - 21) * Scale + Anim.Thrust() * 10.0f);
+
+	Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS].m_Id);
+	Graphics()->QuadsBegin();
+	Graphics()->SetColor(1, 1, 1, 1);
+	// The upper blade swings up and its ring down, the mirrored half the other way.
+	for(int i = 0; i < 2; i++)
+	{
+		const float Angle = Aim + (i ? -Anim.m_Open : Anim.m_Open);
+		const vec2 Centre = Pivot + GetDirection(Angle) * ((64 - 56) * Scale);
+		Graphics()->QuadsSetRotation(Angle);
+		SelectSprite(SPRITE_SCISSORS_HALF, i ? 0 : SPRITE_FLAG_FLIP_Y);
+		IGraphics::CQuadItem Half(Centre.x, Centre.y, 128 * Scale, 64 * Scale);
+		Graphics()->QuadsDraw(&Half, 1);
+	}
+	Graphics()->QuadsSetRotation(Aim);
+	SelectSprite(SPRITE_SCISSORS_PIVOT);
+	IGraphics::CQuadItem Screw(Pivot.x, Pivot.y, 32 * Scale, 32 * Scale);
+	Graphics()->QuadsDraw(&Screw, 1);
+	Graphics()->QuadsEnd();
+}
+
 void CRenderTools::RenderFlail(CPlayerInfo *PlayerInfo, vec2 Origin, vec2 Grip, vec2 HandDir, vec2 Aim)
 {
 	// Handle sprite geometry (design/flail/build_flail.py): the grip wrap sits 7 px behind the sprite
@@ -2636,15 +2677,12 @@ void CRenderTools::RenderFlail(CPlayerInfo *PlayerInfo, vec2 Origin, vec2 Grip, 
 	const vec2 Eyelet = Centre + HandDir * 19.0f;
 	CFlailSim &Sim = PlayerInfo->m_Flail;
 
-	const int64 Now = time_get();
-	float Dt = PlayerInfo->m_FlailTime ? (Now - PlayerInfo->m_FlailTime) * 50.0f / time_freq() : 0.0f;
-	PlayerInfo->m_FlailTime = Now;
-	Dt = clamp(Dt, 0.0f, 5.0f);
+	float Dt = HeldAnimDt(PlayerInfo);
 	const vec2 AimDir = length(Aim) > 0.0f ? normalize(Aim) : HandDir;
 	do
 	{
 		const float Step = min(Dt, 1.0f);
-		Sim.Step(Origin, Eyelet, AimDir, PlayerInfo->m_FlailLiveCharge, Step, PlayerInfo->m_FlailFloor - BallRadius);
+		Sim.Step(Origin, Eyelet, AimDir, PlayerInfo->m_HeldCharge, Step, PlayerInfo->m_FlailFloor - BallRadius);
 		Dt -= Step;
 	} while(Dt > 0.0f);
 

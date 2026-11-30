@@ -405,6 +405,17 @@ CInvasionSkinProfile BuildProfile(EInvasionSkinId Id)
 		Profile.m_TriggerLevel = 12;
 		Profile.m_ShockTicks = 6;
 		break;
+
+	case INVASION_SKIN_SNIPPER:
+		Profile.m_Family = INVASION_FAMILY_ALIEN;
+		SetRanged(Profile, 70, 30, INVASION_MOVE_RUSH, INVASION_TARGET_NEAREST);
+		AddPrimary(Profile, CWeaponCatalog::Static(SW_SCISSORS));
+		SetHealth(Profile, 70, 3, 240, 0, 2, 120);
+		Profile.m_PowerLevel = 8;
+		Profile.m_ReactionTime = 2;
+		Profile.m_TriggerLevel = 10;
+		Profile.m_ShockTicks = 8;
+		break;
 	case INVASION_SKIN_INVALID:
 	case NUM_INVASION_SKINS:
 		break;

@@ -1783,6 +1783,12 @@ void CGameClient::ProcessEvents()
 			CNetEvent_Spawn *ev = (CNetEvent_Spawn *)pData;
 			g_GameClient.m_pEffects->PlayerSpawn(vec2(ev->m_X, ev->m_Y));
 		}
+		else if(Item.m_Type == NETEVENTTYPE_SEVER)
+		{
+			const CNetEvent_Sever *ev = (const CNetEvent_Sever *)pData;
+			if(ev->m_ClientID >= 0 && ev->m_ClientID < MAX_CHARACTERS)
+				gs_Players.AddSevered(vec2(ev->m_X, ev->m_Y), ev->m_ClientID, ev->m_Part, ev->m_Angle);
+		}
 		else if(Item.m_Type == NETEVENTTYPE_DEATH)
 		{
 			CNetEvent_Death *ev = (CNetEvent_Death *)pData;

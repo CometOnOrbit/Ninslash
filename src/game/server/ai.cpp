@@ -1,5 +1,6 @@
 #include <engine/shared/config.h>
 #include <game/flail.h>
+#include <game/scissors.h>
 #include <game/weapons/weapons.h>
 
 #include "ai.h"
@@ -2179,14 +2180,20 @@ void CAI::Tick()
 		m_ChargeStartTick = 0;
 	}
 
-	// A flail lets go once the ball would land on the target instead of on the random timer.
-	if(HoldAttack && WeaponHasBehavior(pWeapon->GetWeaponProfile().m_Definition, WEAPON_BEHAVIOR_FLAIL) &&
-	   pWeapon->GetCharge() >= FLAIL_AI_MIN_CHARGE && m_pTargetPlayer && m_pTargetPlayer->GetCharacter() &&
-	   absolute(distance(m_pTargetPlayer->GetCharacter()->m_Pos, Player()->GetCharacter()->m_Pos) -
-				FlailReach(pWeapon->GetCharge())) < 40.0f)
+	// Flails and scissors let go once the hit would land on the target instead of on the random timer.
+	if(HoldAttack && m_pTargetPlayer && m_pTargetPlayer->GetCharacter())
 	{
-		m_Attack = 0;
-		m_ChargeStartTick = 0;
+		const CWeaponDefinition &Definition = pWeapon->GetWeaponProfile().m_Definition;
+		const int Charge = pWeapon->GetCharge();
+		const float Dist = distance(m_pTargetPlayer->GetCharacter()->m_Pos, Player()->GetCharacter()->m_Pos);
+		if((WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_FLAIL) && Charge >= FLAIL_AI_MIN_CHARGE &&
+			   absolute(Dist - FlailReach(Charge)) < 40.0f) ||
+			(WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_SCISSORS) && Charge >= SCISSORS_AI_MIN_CHARGE &&
+				Dist < SCISSORS_REACH + 40.0f))
+		{
+			m_Attack = 0;
+			m_ChargeStartTick = 0;
+		}
 	}
 
 	if(frandom() * 100 < 0.1f)

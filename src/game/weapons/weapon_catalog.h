@@ -96,6 +96,7 @@ enum EWeaponBehaviorFlag : uint64_t
 	WEAPON_BEHAVIOR_HAMMER_IMPACT = 1u << 30,
 	WEAPON_BEHAVIOR_VISION_GRENADE = 1u << 31,
 	WEAPON_BEHAVIOR_FLAIL = 1ull << 32,
+	WEAPON_BEHAVIOR_SCISSORS = 1ull << 33,
 };
 
 // Validated by the Lua behavior tag. This distinguishes the two vision

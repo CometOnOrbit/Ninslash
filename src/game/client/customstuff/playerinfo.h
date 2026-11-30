@@ -8,6 +8,7 @@
 #include <game/client/gameclient.h>
 #include <game/client/animdata.h>
 #include <game/flail.h>
+#include <game/scissors.h>
 #include <game/weapons/weapon_catalog.h>
 
 enum MeleeState
@@ -202,12 +203,14 @@ class CPlayerInfo
 	float m_ToolAngleOffset;
 	float m_ToolAngleVel;
 
+	// Charged special weapons (flail, scissors) drawn by their own sims.
 	CFlailSim m_Flail;
-	int m_FlailCharge;
-	int m_FlailLiveCharge;
-	int m_FlailAttackTick;
 	float m_FlailFloor;
-	int64 m_FlailTime;
+	CScissorsAnim m_Scissors;
+	int m_ReleasedCharge;
+	int m_HeldCharge;
+	int m_SeenAttackTick;
+	int64 m_HeldAnimTime;
 
 	// called from CCustomStuff
 	void Tick();

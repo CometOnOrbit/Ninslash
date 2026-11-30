@@ -46,6 +46,7 @@ enum EInvasionSkinId
 
 	// Not tied to a wave: any regular wave may promote a spawn into one (invasion.cpp).
 	INVASION_SKIN_FLAIL_BRUTE,
+	INVASION_SKIN_SNIPPER,
 
 	NUM_INVASION_SKINS,
 	INVASION_SKIN_INVALID = -1,
