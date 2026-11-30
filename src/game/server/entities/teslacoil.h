@@ -12,6 +12,7 @@ class CTeslacoil : public CBuilding
 	virtual void Tick();
 	virtual void TickPaused();
 	virtual void Snap(int SnappingClient);
+	virtual void TriggerDestroy();
 
 	int m_OwnerPlayer;
 	int m_AttackTick;

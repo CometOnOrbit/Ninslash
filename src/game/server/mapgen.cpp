@@ -82,7 +82,7 @@ void CMapGen::Load(const char *pTileName)
 			}
 			else
 			{
-				if(!str_comp_num(pLine, "Index", 5))
+				if(!str_comp_num(pLine, "Index", 5) && pCurrentConf)
 				{
 					// new index
 					int ID = 0;
@@ -127,7 +127,7 @@ void CMapGen::Load(const char *pTileName)
 				else if(!str_comp_num(pLine, "Pos", 3) && pCurrentIndex)
 				{
 					int x = 0, y = 0;
-					char aValue[128];
+					char aValue[128] = "";
 					int Value = CPosRule::EMPTY;
 					bool IndexValue = false;
 
@@ -169,26 +169,10 @@ const char *CMapGen::GetConfigName(int Index)
 	return m_lConfigs[Index].m_aName;
 }
 
-void CMapGen::ExpandEscapeTowerCanvas()
+void CMapGen::ResizeTileLayers(int NewW, int NewH, const char *pLabel)
 {
-	// Invasion escape levels need a tall canvas; templates like generate_city1 are ~400x80.
-	if(str_comp(g_Config.m_SvGametype, "coop") != 0)
-		return;
-	if(InvasionThemeFromLevel(g_Config.m_SvMapGenLevel) != INVASION_THEME_ACID_ESCAPE)
-		return;
-	if(!m_pLayers || !m_pLayers->GameLayer() || !m_pLayers->Map())
-		return;
-
 	CMapItemLayerTilemap *pGame = m_pLayers->GameLayer();
-	const int TargetW = 120;
-	const int TargetH = 320;
-
-	if(pGame->m_Height >= TargetH && pGame->m_Width >= 100 && pGame->m_Width <= 160)
-		return;
-
-	const int NewW = TargetW;
-	const int NewH = max(TargetH, pGame->m_Height);
-	dbg_msg("mapgen", "expanding escape tower canvas %dx%d -> %dx%d", pGame->m_Width, pGame->m_Height, NewW, NewH);
+	dbg_msg("mapgen", "%s %dx%d -> %dx%d", pLabel, pGame->m_Width, pGame->m_Height, NewW, NewH);
 
 	IMap *pMap = m_pLayers->Map();
 	int LayerStart = 0;
@@ -209,6 +193,25 @@ void CMapGen::ExpandEscapeTowerCanvas()
 	}
 
 	m_pCollision->RefreshMapgenDimensions();
+}
+
+void CMapGen::ExpandEscapeTowerCanvas()
+{
+	// Invasion escape levels need a tall canvas; templates like generate_city1 are ~400x80.
+	if(str_comp(g_Config.m_SvGametype, "coop") != 0)
+		return;
+	if(InvasionThemeFromLevel(g_Config.m_SvMapGenLevel) != INVASION_THEME_ACID_ESCAPE)
+		return;
+	if(!m_pLayers || !m_pLayers->GameLayer() || !m_pLayers->Map())
+		return;
+
+	CMapItemLayerTilemap *pGame = m_pLayers->GameLayer();
+	const int TargetW = 120;
+	const int TargetH = 320;
+	if(pGame->m_Height >= TargetH && pGame->m_Width >= 100 && pGame->m_Width <= 160)
+		return;
+
+	ResizeTileLayers(TargetW, max(TargetH, pGame->m_Height), "expanding escape tower canvas");
 }
 
 void CMapGen::ExpandExtractMazeCanvas()
@@ -224,29 +227,7 @@ void CMapGen::ExpandExtractMazeCanvas()
 	if(pGame->m_Width >= TargetW && pGame->m_Height >= TargetH)
 		return;
 
-	const int NewW = max(TargetW, pGame->m_Width);
-	const int NewH = max(TargetH, pGame->m_Height);
-	dbg_msg("mapgen", "expanding extract maze canvas %dx%d -> %dx%d", pGame->m_Width, pGame->m_Height, NewW, NewH);
-
-	IMap *pMap = m_pLayers->Map();
-	int LayerStart = 0;
-	int LayerNum = 0;
-	pMap->GetType(MAPITEMTYPE_LAYER, &LayerStart, &LayerNum);
-
-	for(int i = 0; i < LayerNum; i++)
-	{
-		CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(pMap->GetItem(LayerStart + i, 0, 0));
-		if(!pLayer || pLayer->m_Type != LAYERTYPE_TILES)
-			continue;
-
-		CMapItemLayerTilemap *pTilemap = reinterpret_cast<CMapItemLayerTilemap *>(pLayer);
-		pTilemap->m_Width = NewW;
-		pTilemap->m_Height = NewH;
-		if(!pMap->ReplaceData(pTilemap->m_Data, NewW * NewH * (int)sizeof(CTile)))
-			dbg_msg("mapgen", "failed to resize tile layer data index=%d", pTilemap->m_Data);
-	}
-
-	m_pCollision->RefreshMapgenDimensions();
+	ResizeTileLayers(max(TargetW, pGame->m_Width), max(TargetH, pGame->m_Height), "expanding extract maze canvas");
 }
 
 void CMapGen::FitTutorialCanvas()
@@ -254,27 +235,9 @@ void CMapGen::FitTutorialCanvas()
 	if(!IsTutorialGametype(g_Config.m_SvGametype) || !m_pLayers || !m_pLayers->GameLayer() || !m_pLayers->Map())
 		return;
 	CMapItemLayerTilemap *pGame = m_pLayers->GameLayer();
-	const int NewW = TUTORIAL_MAP_W;
-	const int NewH = TUTORIAL_MAP_H;
-	if(pGame->m_Width == NewW && pGame->m_Height == NewH)
+	if(pGame->m_Width == TUTORIAL_MAP_W && pGame->m_Height == TUTORIAL_MAP_H)
 		return;
-	dbg_msg("mapgen", "fitting tutorial canvas %dx%d -> %dx%d", pGame->m_Width, pGame->m_Height, NewW, NewH);
-	IMap *pMap = m_pLayers->Map();
-	int LayerStart = 0;
-	int LayerNum = 0;
-	pMap->GetType(MAPITEMTYPE_LAYER, &LayerStart, &LayerNum);
-	for(int i = 0; i < LayerNum; i++)
-	{
-		CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(pMap->GetItem(LayerStart + i, 0, 0));
-		if(!pLayer || pLayer->m_Type != LAYERTYPE_TILES)
-			continue;
-		CMapItemLayerTilemap *pTilemap = reinterpret_cast<CMapItemLayerTilemap *>(pLayer);
-		pTilemap->m_Width = NewW;
-		pTilemap->m_Height = NewH;
-		if(!pMap->ReplaceData(pTilemap->m_Data, NewW * NewH * (int)sizeof(CTile)))
-			dbg_msg("mapgen", "failed to resize tutorial tile layer data index=%d", pTilemap->m_Data);
-	}
-	m_pCollision->RefreshMapgenDimensions();
+	ResizeTileLayers(TUTORIAL_MAP_W, TUTORIAL_MAP_H, "fitting tutorial canvas");
 }
 
 void CMapGen::FillMap()
@@ -345,77 +308,43 @@ void CMapGen::GenerateEnd(CGenLayer *pTiles)
 	int w = pTiles->Width();
 	int h = pTiles->Height();
 
-	// find a platform
+	auto TryStampEnd = [&](int x, int y) -> bool
+	{
+		if(pTiles->Get(x - 2, y) || pTiles->Get(x - 1, y) || pTiles->Get(x, y) || pTiles->Get(x + 1, y) ||
+		   pTiles->Get(x + 2, y) || pTiles->Get(x + 3, y) || !pTiles->Get(x - 3, y + 1) || !pTiles->Get(x - 2, y + 1) ||
+		   !pTiles->Get(x - 1, y + 1) || !pTiles->Get(x, y + 1) || !pTiles->Get(x + 1, y + 1) ||
+		   !pTiles->Get(x + 2, y + 1) || !pTiles->Get(x + 3, y + 1) || pTiles->Get(x, y - 2) ||
+		   pTiles->Get(x, y - 3) || pTiles->Get(x, y - 4) || pTiles->Get(x, y - 5))
+			return false;
+
+		ModifTile(ivec2(x, y), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_DOOR1);
+		pTiles->m_EndPos = ivec2(x, y);
+
+		for(int xx = -2; xx < 3; xx++)
+			for(int yy = -4; yy <= 0; yy++)
+				pTiles->Set(-1, x + xx, y + yy);
+
+		for(int xx = -5; xx < 6; xx++)
+			for(int yy = -7; yy < 500; yy++)
+				pTiles->Set(1, x + xx, y + yy, 0, CGenLayer::BACKGROUND);
+
+		return true;
+	};
+
 	if(str_comp(g_Config.m_SvGametype, "coop") == 0 &&
 	   InvasionThemeFromLevel(g_Config.m_SvMapGenLevel) == INVASION_THEME_ACID_ESCAPE)
 	{
 		for(int y = 3; y < h - 3; y++)
 			for(int x = w - 3; x > 3; x--)
-			{
-				if(!pTiles->Get(x - 2, y) && !pTiles->Get(x - 1, y) && !pTiles->Get(x, y) && !pTiles->Get(x + 1, y) &&
-				   !pTiles->Get(x + 2, y) && !pTiles->Get(x + 3, y) && pTiles->Get(x - 3, y + 1) &&
-				   pTiles->Get(x - 2, y + 1) && pTiles->Get(x - 1, y + 1) && pTiles->Get(x, y + 1) &&
-				   pTiles->Get(x + 1, y + 1) && pTiles->Get(x + 2, y + 1) && pTiles->Get(x + 3, y + 1) &&
-				   !pTiles->Get(x, y - 2) && !pTiles->Get(x, y - 3) && !pTiles->Get(x, y - 4) && !pTiles->Get(x, y - 5))
-				{
-					ModifTile(ivec2(x, y), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_DOOR1);
-
-					pTiles->m_EndPos = ivec2(x, y);
-
-					pTiles->Set(-1, x - 2, y);
-					pTiles->Set(-1, x - 1, y);
-					pTiles->Set(-1, x, y);
-					pTiles->Set(-1, x + 1, y);
-					pTiles->Set(-1, x + 2, y);
-
-					// clear
-					for(int xx = -2; xx < 3; xx++)
-						for(int yy = -4; yy < 0; yy++)
-							pTiles->Set(-1, x + xx, y + yy);
-
-					// background
-					for(int xx = -5; xx < 6; xx++)
-						for(int yy = -7; yy < 500; yy++)
-							pTiles->Set(1, x + xx, y + yy, 0, CGenLayer::BACKGROUND);
-
+				if(TryStampEnd(x, y))
 					return;
-				}
-			}
 	}
 	else
 	{
 		for(int x = w - 3; x > 3; x--)
 			for(int y = 3; y < h - 3; y++)
-			{
-				if(!pTiles->Get(x - 2, y) && !pTiles->Get(x - 1, y) && !pTiles->Get(x, y) && !pTiles->Get(x + 1, y) &&
-				   !pTiles->Get(x + 2, y) && !pTiles->Get(x + 3, y) && pTiles->Get(x - 3, y + 1) &&
-				   pTiles->Get(x - 2, y + 1) && pTiles->Get(x - 1, y + 1) && pTiles->Get(x, y + 1) &&
-				   pTiles->Get(x + 1, y + 1) && pTiles->Get(x + 2, y + 1) && pTiles->Get(x + 3, y + 1) &&
-				   !pTiles->Get(x, y - 2) && !pTiles->Get(x, y - 3) && !pTiles->Get(x, y - 4) && !pTiles->Get(x, y - 5))
-				{
-					ModifTile(ivec2(x, y), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_DOOR1);
-
-					pTiles->m_EndPos = ivec2(x, y);
-
-					pTiles->Set(-1, x - 2, y);
-					pTiles->Set(-1, x - 1, y);
-					pTiles->Set(-1, x, y);
-					pTiles->Set(-1, x + 1, y);
-					pTiles->Set(-1, x + 2, y);
-
-					// clear
-					for(int xx = -2; xx < 3; xx++)
-						for(int yy = -4; yy < 0; yy++)
-							pTiles->Set(-1, x + xx, y + yy);
-
-					// background
-					for(int xx = -5; xx < 6; xx++)
-						for(int yy = -7; yy < 500; yy++)
-							pTiles->Set(1, x + xx, y + yy, 0, CGenLayer::BACKGROUND);
-
+				if(TryStampEnd(x, y))
 					return;
-				}
-			}
 	}
 }
 
@@ -1005,145 +934,60 @@ void CMapGen::GenerateShop(CGenLayer *pTiles)
 	pTiles->Use(p.x, p.y);
 }
 
-void CMapGen::GenerateHearts(CGenLayer *pTiles)
+void CMapGen::GenerateClusterPickup(CGenLayer *pTiles, int Entity)
 {
+	const int Tile = ENTITY_OFFSET + Entity;
+	const int Layer = m_pLayers->GetGameLayerIndex();
 	ivec2 p = pTiles->GetTopCorner();
-
 	if(p.x != 0)
 	{
-		ModifTile(p, m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_HEALTH_1);
-		ModifTile(p + ivec2(0, 1), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_HEALTH_1);
-		ModifTile(p + ivec2(0, 2), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_HEALTH_1);
+		ModifTile(p, Layer, Tile);
+		ModifTile(p + ivec2(0, 1), Layer, Tile);
+		ModifTile(p + ivec2(0, 2), Layer, Tile);
+		return;
 	}
-	else
+
+	p = pTiles->GetCeiling();
+	if(p.x != 0)
 	{
-		p = pTiles->GetCeiling();
-
-		if(p.x != 0)
-		{
-			ModifTile(p, m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_HEALTH_1);
-			ModifTile(p + ivec2(-1, 0), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_HEALTH_1);
-			ModifTile(p + ivec2(1, 0), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_HEALTH_1);
-		}
-		else
-		{
-			p = pTiles->GetWall();
-
-			if(p.x != 0)
-			{
-				ModifTile(p, m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_HEALTH_1);
-				ModifTile(p + ivec2(0, -1), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_HEALTH_1);
-			}
-			else
-			{
-				p = pTiles->GetPlatform();
-
-				if(p.x == 0)
-					p = pTiles->GetMedPlatform();
-
-				if(p.x == 0)
-					return;
-
-				ModifTile(p, m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_HEALTH_1);
-				ModifTile(p + ivec2(1, 0), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_HEALTH_1);
-				ModifTile(p + ivec2(-1, 0), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_HEALTH_1);
-			}
-		}
+		ModifTile(p, Layer, Tile);
+		ModifTile(p + ivec2(-1, 0), Layer, Tile);
+		ModifTile(p + ivec2(1, 0), Layer, Tile);
+		return;
 	}
+
+	p = pTiles->GetWall();
+	if(p.x != 0)
+	{
+		ModifTile(p, Layer, Tile);
+		ModifTile(p + ivec2(0, -1), Layer, Tile);
+		return;
+	}
+
+	p = pTiles->GetPlatform();
+	if(p.x == 0)
+		p = pTiles->GetMedPlatform();
+	if(p.x == 0)
+		return;
+
+	ModifTile(p, Layer, Tile);
+	ModifTile(p + ivec2(1, 0), Layer, Tile);
+	ModifTile(p + ivec2(-1, 0), Layer, Tile);
+}
+
+void CMapGen::GenerateHearts(CGenLayer *pTiles)
+{
+	GenerateClusterPickup(pTiles, ENTITY_HEALTH_1);
 }
 
 void CMapGen::GenerateAmmo(CGenLayer *pTiles)
 {
-	ivec2 p = pTiles->GetTopCorner();
-
-	if(p.x != 0)
-	{
-		ModifTile(p, m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_AMMO_1);
-		ModifTile(p + ivec2(0, 1), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_AMMO_1);
-		ModifTile(p + ivec2(0, 2), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_AMMO_1);
-	}
-	else
-	{
-		p = pTiles->GetCeiling();
-
-		if(p.x != 0)
-		{
-			ModifTile(p, m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_AMMO_1);
-			ModifTile(p + ivec2(-1, 0), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_AMMO_1);
-			ModifTile(p + ivec2(1, 0), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_AMMO_1);
-		}
-		else
-		{
-			p = pTiles->GetWall();
-
-			if(p.x != 0)
-			{
-				ModifTile(p, m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_AMMO_1);
-				ModifTile(p + ivec2(0, -1), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_AMMO_1);
-			}
-			else
-			{
-				p = pTiles->GetPlatform();
-
-				if(p.x == 0)
-					p = pTiles->GetMedPlatform();
-
-				if(p.x == 0)
-					return;
-
-				ModifTile(p, m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_AMMO_1);
-				ModifTile(p + ivec2(1, 0), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_AMMO_1);
-				ModifTile(p + ivec2(-1, 0), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_AMMO_1);
-			}
-		}
-	}
+	GenerateClusterPickup(pTiles, ENTITY_AMMO_1);
 }
 
 void CMapGen::GenerateArmor(CGenLayer *pTiles)
 {
-	ivec2 p = pTiles->GetTopCorner();
-
-	if(p.x != 0)
-	{
-		ModifTile(p, m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_ARMOR_1);
-		ModifTile(p + ivec2(0, 1), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_ARMOR_1);
-		ModifTile(p + ivec2(0, 2), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_ARMOR_1);
-	}
-	else
-	{
-		p = pTiles->GetCeiling();
-
-		if(p.x != 0)
-		{
-			ModifTile(p, m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_ARMOR_1);
-			ModifTile(p + ivec2(-1, 0), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_ARMOR_1);
-			ModifTile(p + ivec2(1, 0), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_ARMOR_1);
-		}
-		else
-		{
-			p = pTiles->GetWall();
-
-			if(p.x != 0)
-			{
-				ModifTile(p, m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_ARMOR_1);
-				ModifTile(p + ivec2(0, -1), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_ARMOR_1);
-			}
-			else
-			{
-				p = pTiles->GetPlatform();
-
-				if(p.x == 0)
-					p = pTiles->GetMedPlatform();
-
-				if(p.x == 0)
-					return;
-
-				ModifTile(p, m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_ARMOR_1);
-				ModifTile(p + ivec2(1, 0), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_ARMOR_1);
-				ModifTile(p + ivec2(-1, 0), m_pLayers->GetGameLayerIndex(), ENTITY_OFFSET + ENTITY_ARMOR_1);
-			}
-		}
-	}
+	GenerateClusterPickup(pTiles, ENTITY_ARMOR_1);
 }
 
 void CMapGen::GenerateAcid(CGenLayer *pTiles)
@@ -1286,72 +1130,8 @@ void CMapGen::GenerateLevel()
 
 	pTiles->GenerateFences();
 
-	// write to layers; foreground
-	for(int x = 0; x < w; x++)
-		for(int y = 0; y < h; y++)
-		{
-			int i = pTiles->Get(x, y);
-
-			if(i > 0)
-			{
-				int f = pTiles->GetFlags(x, y);
-				ModifTile(ivec2(x, y), m_pLayers->GetForegroundLayerIndex(), i, f);
-
-				// slopes
-				if(i == 20 && f == TILEFLAG_VFLIP)
-					ModifTile(ivec2(x, y), m_pLayers->GetGameLayerIndex(), TILE_RAMP_RIGHT);
-				else if(i == 20 && f == 0)
-					ModifTile(ivec2(x, y), m_pLayers->GetGameLayerIndex(), TILE_RAMP_LEFT);
-				else if(i == 20 && f == TILEFLAG_HFLIP + TILEFLAG_VFLIP)
-					ModifTile(ivec2(x, y), m_pLayers->GetGameLayerIndex(), TILE_ROOFSLOPE_RIGHT);
-				else if(i == 20 && f == TILEFLAG_HFLIP)
-					ModifTile(ivec2(x, y), m_pLayers->GetGameLayerIndex(), TILE_ROOFSLOPE_LEFT);
-				else
-					ModifTile(ivec2(x, y), m_pLayers->GetGameLayerIndex(), 1);
-			}
-		}
-
-	// write to layers; FGOBJECTS to foreground
-	for(int x = 0; x < w; x++)
-		for(int y = 0; y < h; y++)
-		{
-			int i = pTiles->Get(x, y, CGenLayer::FGOBJECTS);
-
-			if(i > 0)
-			{
-				int f = pTiles->GetFlags(x, y, CGenLayer::FGOBJECTS);
-				ModifTile(ivec2(x, y), m_pLayers->GetForegroundLayerIndex(), i, f);
-
-				if(i >= 14 * 16 + 1 && i <= 14 * 16 + 3)
-					ModifTile(ivec2(x, y), m_pLayers->GetGameLayerIndex(), TILE_PLATFORM);
-				else
-					ModifTile(ivec2(x, y), m_pLayers->GetGameLayerIndex(), 1);
-			}
-		}
-
-	// background
-	for(int x = 0; x < w; x++)
-		for(int y = 0; y < h; y++)
-		{
-			int i = pTiles->Get(x, y, CGenLayer::BACKGROUND);
-
-			if(i > 0)
-				ModifTile(ivec2(x, y),
-						  m_pLayers->GetBackgroundLayerIndex(),
-						  i,
-						  pTiles->GetFlags(x, y, CGenLayer::BACKGROUND));
-		}
-
-	// doodads
-	for(int x = 0; x < w; x++)
-		for(int y = 0; y < h; y++)
-		{
-			int i = pTiles->Get(x, y, CGenLayer::DOODADS);
-
-			if(i > 0)
-				ModifTile(
-					ivec2(x, y), m_pLayers->GetDoodadsLayerIndex(), i, pTiles->GetFlags(x, y, CGenLayer::DOODADS));
-		}
+	WriteLayers(pTiles);
+	WriteBackground(pTiles);
 
 	// find platforms, corners etc.
 	dbg_msg("mapgen", "Scanning level");
@@ -1747,23 +1527,7 @@ void CMapGen::FitRoamAtlasCanvas()
 	if(pGame->m_Width == NewW && pGame->m_Height == NewH)
 		return;
 
-	dbg_msg("mapgen", "fitting roam atlas canvas %dx%d -> %dx%d", pGame->m_Width, pGame->m_Height, NewW, NewH);
-	IMap *pMap = m_pLayers->Map();
-	int LayerStart = 0;
-	int LayerNum = 0;
-	pMap->GetType(MAPITEMTYPE_LAYER, &LayerStart, &LayerNum);
-	for(int i = 0; i < LayerNum; i++)
-	{
-		CMapItemLayer *pLayer = static_cast<CMapItemLayer *>(pMap->GetItem(LayerStart + i, 0, 0));
-		if(!pLayer || pLayer->m_Type != LAYERTYPE_TILES)
-			continue;
-		CMapItemLayerTilemap *pTilemap = reinterpret_cast<CMapItemLayerTilemap *>(pLayer);
-		pTilemap->m_Width = NewW;
-		pTilemap->m_Height = NewH;
-		if(!pMap->ReplaceData(pTilemap->m_Data, NewW * NewH * (int)sizeof(CTile)))
-			dbg_msg("mapgen", "failed to resize roam tile layer data index=%d", pTilemap->m_Data);
-	}
-	m_pCollision->RefreshMapgenDimensions();
+	ResizeTileLayers(NewW, NewH, "fitting roam atlas canvas");
 }
 
 void CMapGen::GenerateRoamLevel()
@@ -2365,9 +2129,16 @@ void CMapGen::Proceed(CGenLayer *pTiles, int ConfigID)
 
 	const int Width = pTiles->Width();
 	const int Height = pTiles->Height();
+	int MaxRuleExtent = 1;
 	for(int i = 0; i < aRules.size(); i++)
+	{
 		for(int j = 0; j < aRules[i]->m_aRules.size(); j++)
-			aRules[i]->m_aRules[j].m_Offset = aRules[i]->m_aRules[j].m_Y * Width + aRules[i]->m_aRules[j].m_X;
+		{
+			CPosRule &Rule = aRules[i]->m_aRules[j];
+			Rule.m_Offset = Rule.m_Y * Width + Rule.m_X;
+			MaxRuleExtent = max(MaxRuleExtent, max(abs(Rule.m_X), abs(Rule.m_Y)));
+		}
+	}
 
 	array<unsigned char> aRuleYMatches;
 	for(int i = 0; i < aRules.size(); i++)
@@ -2375,6 +2146,7 @@ void CMapGen::Proceed(CGenLayer *pTiles, int ConfigID)
 
 	int *apLayerTiles[3] = {pTiles->m_pTiles, pTiles->m_pBGTiles, pTiles->m_pDoodadsTiles};
 	int *apLayerFlags[3] = {pTiles->m_pFlags, pTiles->m_pBGFlags, pTiles->m_pDoodadsFlags};
+	const int NumRules = aRules.size();
 
 	// auto map !
 	for(int l = 0; l < 3; l++)
@@ -2383,10 +2155,11 @@ void CMapGen::Proceed(CGenLayer *pTiles, int ConfigID)
 		int *pLayerFlags = apLayerFlags[l];
 		for(int y = 0; y < Height; y++)
 		{
-			for(int i = 0; i < aRules.size(); i++)
+			for(int i = 0; i < NumRules; i++)
 				aRuleYMatches[i] = aRules[i]->m_YDivisor < 2 || y % aRules[i]->m_YDivisor == aRules[i]->m_YRemainder;
 
 			const int RowStart = y * Width;
+			const bool InteriorY = y >= MaxRuleExtent && y < Height - MaxRuleExtent;
 			for(int x = 0; x < Width; x++)
 			{
 				const int TileIndex = RowStart + x;
@@ -2399,34 +2172,48 @@ void CMapGen::Proceed(CGenLayer *pTiles, int ConfigID)
 				if(y == 0 || y == Height - 1 || x == 0 || x == Width - 1)
 					continue;
 
-				for(int i = 0; i < aRules.size(); ++i)
+				const bool Interior = InteriorY && x >= MaxRuleExtent && x < Width - MaxRuleExtent;
+				for(int i = 0; i < NumRules; ++i)
 				{
+					if(!aRuleYMatches[i])
+						continue;
+
 					CIndexRule *pIndexRule = aRules[i];
 					bool RespectRules = true;
-					for(int j = 0; j < pIndexRule->m_aRules.size() && RespectRules; ++j)
+					const int NumPosRules = pIndexRule->m_aRules.size();
+					for(int j = 0; j < NumPosRules; ++j)
 					{
-						CPosRule *pRule = &pIndexRule->m_aRules[j];
-						const int CheckX = x + pRule->m_X;
-						const int CheckY = y + pRule->m_Y;
-						if(CheckX < 0 || CheckX >= Width || CheckY < 0 || CheckY >= Height)
-							RespectRules = false;
-						else
+						const CPosRule &Rule = pIndexRule->m_aRules[j];
+						if(!Interior)
 						{
-							const int CheckIndex = CheckY * Width + CheckX;
-							const int RawTileValue = pLayerTiles[CheckIndex];
-							const int TileValue = RawTileValue < 0 ? 0 : RawTileValue;
-							if(pRule->m_IndexValue)
+							const int CheckX = x + Rule.m_X;
+							const int CheckY = y + Rule.m_Y;
+							if(CheckX < 0 || CheckX >= Width || CheckY < 0 || CheckY >= Height)
 							{
-								if(TileValue != pRule->m_Value)
-									RespectRules = false;
-							}
-							else if((TileValue > 0 && pRule->m_Value == CPosRule::EMPTY) ||
-									(TileValue == 0 && pRule->m_Value == CPosRule::FULL))
 								RespectRules = false;
+								break;
+							}
+						}
+
+						const int RawTileValue = pLayerTiles[TileIndex + Rule.m_Offset];
+						const int TileValue = RawTileValue < 0 ? 0 : RawTileValue;
+						if(Rule.m_IndexValue)
+						{
+							if(TileValue != Rule.m_Value)
+							{
+								RespectRules = false;
+								break;
+							}
+						}
+						else if((TileValue > 0 && Rule.m_Value == CPosRule::EMPTY) ||
+								(TileValue == 0 && Rule.m_Value == CPosRule::FULL))
+						{
+							RespectRules = false;
+							break;
 						}
 					}
 
-					if(RespectRules && aRuleYMatches[i] &&
+					if(RespectRules &&
 					   (pIndexRule->m_RandomValue <= 1 ||
 						irandom(pIndexRule->m_RandomValue) == 1))
 					{

@@ -4,15 +4,20 @@
 import argparse
 import getpass
 import os
-import pty
 import re
 import select
 import shutil
 import subprocess
 import sys
-import termios
 import time
 from pathlib import Path
+
+try:
+    import pty
+    import termios
+except ImportError:
+    pty = None
+    termios = None
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -114,6 +119,8 @@ def disable_terminal_echo(fd):
 
 def run_streamed_with_password(command, cwd, password):
     """Answer SteamCMD's password prompt without exposing it in argv or logs."""
+    if pty is None or termios is None:
+        raise SteamInteractionError("Interactive SteamCMD PTY login requires a POSIX terminal")
     master, slave = pty.openpty()
     disable_terminal_echo(slave)
     process = subprocess.Popen(

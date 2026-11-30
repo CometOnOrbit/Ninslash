@@ -307,12 +307,11 @@ int CountAliveSpecialists(CGameWorld *pWorld)
 {
 	if(!pWorld)
 		return 0;
-	CDroid *apEnts[256];
-	const int Num = pWorld->FindEntities(vec2(0, 0), 0.0f, (CEntity **)apEnts, 256, CGameWorld::ENTTYPE_DROID);
 	int Specialists = 0;
-	for(int i = 0; i < Num; i++)
+	for(CEntity *pEnt = pWorld->FindFirst(CGameWorld::ENTTYPE_DROID); pEnt; pEnt = pEnt->TypeNext())
 	{
-		if(apEnts[i] && apEnts[i]->m_Health > 0 && DroidThreatCost(apEnts[i]->m_Type) >= 2)
+		CDroid *pDroid = static_cast<CDroid *>(pEnt);
+		if(pDroid->m_Health > 0 && DroidThreatCost(pDroid->m_Type) >= 2)
 			Specialists++;
 	}
 	return Specialists;
@@ -322,15 +321,13 @@ int CountAliveBosses(CGameWorld *pWorld)
 {
 	if(!pWorld)
 		return 0;
-	CDroid *apEnts[256];
-	int Num = pWorld->FindEntities(vec2(0, 0), 0.0f, (CEntity **)apEnts, 256, CGameWorld::ENTTYPE_DROID);
 	// Industrial corpses remain encounter participants until their death animation
 	// and loot release finish. Do not advance the objective on the lethal hit.
 	int Bosses = 0;
-	for(int i = 0; i < Num; i++)
+	for(CEntity *pEnt = pWorld->FindFirst(CGameWorld::ENTTYPE_DROID); pEnt; pEnt = pEnt->TypeNext())
 	{
-		if(apEnts[i] && IsBossDroidType(apEnts[i]->m_Type) &&
-		   (apEnts[i]->m_Health > 0 || IsIndustrialBoss(apEnts[i]->m_Type)))
+		CDroid *pDroid = static_cast<CDroid *>(pEnt);
+		if(IsBossDroidType(pDroid->m_Type) && (pDroid->m_Health > 0 || IsIndustrialBoss(pDroid->m_Type)))
 			Bosses++;
 	}
 	return Bosses;

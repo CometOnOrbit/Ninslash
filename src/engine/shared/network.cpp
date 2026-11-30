@@ -9,6 +9,8 @@
 void CNetRecvUnpacker::Clear()
 {
 	m_Valid = false;
+	m_CurrentChunk = 0;
+	m_CurrentOffset = 0;
 }
 
 void CNetRecvUnpacker::Start(const NETADDR *pAddr, CNetConnection *pConnection, int ClientID)
@@ -17,6 +19,7 @@ void CNetRecvUnpacker::Start(const NETADDR *pAddr, CNetConnection *pConnection, 
 	m_pConnection = pConnection;
 	m_ClientID = ClientID;
 	m_CurrentChunk = 0;
+	m_CurrentOffset = 0;
 	m_Valid = true;
 }
 
@@ -27,36 +30,31 @@ int CNetRecvUnpacker::FetchChunk(CNetChunk *pChunk)
 
 	while(1)
 	{
-		unsigned char *pData = m_Data.m_aChunkData;
-
 		// check for old data to unpack
-		if(!m_Valid || m_CurrentChunk >= m_Data.m_NumChunks)
+		if(!m_Valid || m_CurrentChunk >= m_Data.m_NumChunks || m_CurrentOffset < 0 || m_CurrentOffset > m_Data.m_DataSize)
 		{
 			Clear();
 			return 0;
 		}
 
-		for(int i = 0; i < m_CurrentChunk; i++)
+		unsigned char *pData = m_Data.m_aChunkData + m_CurrentOffset;
+		if(pData + 2 > pEnd || (((pData[0] >> 6) & NET_CHUNKFLAG_VITAL) && pData + 3 > pEnd))
 		{
-			CNetChunkHeader SkipHeader;
-			pData = SkipHeader.Unpack(pData);
-			if(pData + SkipHeader.m_Size > pEnd)
-			{
-				Clear();
-				return 0;
-			}
-			pData += SkipHeader.m_Size;
+			Clear();
+			return 0;
 		}
 
 		// unpack the header
 		pData = Header.Unpack(pData);
 		m_CurrentChunk++;
 
-		if(pData + Header.m_Size > pEnd)
+		if(Header.m_Size < 0 || pData + Header.m_Size > pEnd)
 		{
 			Clear();
 			return 0;
 		}
+
+		m_CurrentOffset = (int)((pData + Header.m_Size) - m_Data.m_aChunkData);
 
 		// handle sequence stuff
 		if(m_pConnection && (Header.m_Flags & NET_CHUNKFLAG_VITAL))
@@ -230,8 +228,10 @@ int CNetBase::UnpackPacket(unsigned char *pBuffer, int Size, CNetPacketConstruct
 		if(pPacket->m_Flags & NET_PACKETFLAG_COMPRESSION)
 			pPacket->m_DataSize = ms_Huffman.Decompress(
 				&pBuffer[3], pPacket->m_DataSize, pPacket->m_aChunkData, sizeof(pPacket->m_aChunkData));
-		else
+		else if(pPacket->m_DataSize <= (int)sizeof(pPacket->m_aChunkData))
 			mem_copy(pPacket->m_aChunkData, &pBuffer[3], pPacket->m_DataSize);
+		else
+			pPacket->m_DataSize = -1;
 	}
 
 	// check for errors

@@ -154,6 +154,7 @@ void CGraph::Render(IGraphics *pGraphics, int Font, float x, float y, float w, f
 	IGraphics::CLineItem Array[2] = {IGraphics::CLineItem(x, y + (h * 3) / 4, x + w, y + (h * 3) / 4),
 									 IGraphics::CLineItem(x, y + h / 4, x + w, y + h / 4)};
 	pGraphics->LinesDraw(Array, 2);
+	const float Range = (m_Max > m_Min) ? (m_Max - m_Min) : 1.0f;
 	for(int i = 1; i < MAX_VALUES; i++)
 	{
 		float a0 = (i - 1) / (float)MAX_VALUES;
@@ -161,8 +162,8 @@ void CGraph::Render(IGraphics *pGraphics, int Font, float x, float y, float w, f
 		int i0 = (m_Index + i - 1) & (MAX_VALUES - 1);
 		int i1 = (m_Index + i) & (MAX_VALUES - 1);
 
-		float v0 = (m_aValues[i0] - m_Min) / (m_Max - m_Min);
-		float v1 = (m_aValues[i1] - m_Min) / (m_Max - m_Min);
+		float v0 = (m_aValues[i0] - m_Min) / Range;
+		float v1 = (m_aValues[i1] - m_Min) / Range;
 
 		IGraphics::CColorVertex Array[2] = {
 			IGraphics::CColorVertex(0, m_aColors[i0][0], m_aColors[i0][1], m_aColors[i0][2], 0.75f),
@@ -935,6 +936,7 @@ void CClient::DebugRender()
 		{
 			if(m_SnapshotDelta.GetDataRate(i))
 			{
+				const int Updates = max(1, m_SnapshotDelta.GetDataUpdates(i));
 				str_format(aBuffer,
 						   sizeof(aBuffer),
 						   "%4d %20s: %8d %8d %8d",
@@ -942,7 +944,7 @@ void CClient::DebugRender()
 						   GameClient()->GetItemName(i),
 						   m_SnapshotDelta.GetDataRate(i) / 8,
 						   m_SnapshotDelta.GetDataUpdates(i),
-						   (m_SnapshotDelta.GetDataRate(i) / m_SnapshotDelta.GetDataUpdates(i)) / 8);
+						   (m_SnapshotDelta.GetDataRate(i) / Updates) / 8);
 				Graphics()->QuadsText(2, 100 + y * 12, 16, aBuffer);
 				y++;
 			}
@@ -1528,7 +1530,9 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket)
 
 			pData = (const char *)Unpacker.GetRaw(PartSize);
 
-			if(Unpacker.Error())
+			if(Unpacker.Error() || NumParts < 1 || NumParts > 32 ||
+			   Part < 0 || Part >= NumParts || PartSize < 0 || PartSize > MAX_SNAPSHOT_PACKSIZE ||
+			   Part * MAX_SNAPSHOT_PACKSIZE + PartSize > (int)sizeof(m_aSnapshotIncommingData))
 				return;
 
 			if(GameTick >= m_CurrentRecvTick)
@@ -1541,9 +1545,10 @@ void CClient::ProcessServerPacket(CNetChunk *pPacket)
 
 				// TODO: clean this up abit
 				mem_copy((char *)m_aSnapshotIncommingData + Part * MAX_SNAPSHOT_PACKSIZE, pData, PartSize);
-				m_SnapshotParts |= 1 << Part;
+				m_SnapshotParts |= 1u << Part;
 
-				if(m_SnapshotParts == (unsigned)((1 << NumParts) - 1))
+				const unsigned ExpectedMask = (NumParts == 32) ? ~0u : ((1u << NumParts) - 1u);
+				if(m_SnapshotParts == ExpectedMask)
 				{
 					static CSnapshot Emptysnap;
 					CSnapshot *pDeltaShot = &Emptysnap;

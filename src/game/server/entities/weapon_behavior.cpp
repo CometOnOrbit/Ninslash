@@ -161,7 +161,7 @@ bool CWeaponBehaviorExecutor::Activate(CWeapon &Weapon)
 		Weapon.m_BombResetTick = Weapon.Server()->Tick() + Weapon.Server()->TickSpeed();
 		if(Weapon.m_Owner >= 0 && (Weapon.m_BombCounter == 0 || Weapon.m_BombCounter % 3 == 0))
 			Weapon.GameServer()->SendBroadcastFormat(
-				Weapon.m_Owner, false, "Arming bomb... %d", Weapon.m_Owner, 4 - Weapon.m_BombCounter / 3);
+				Weapon.m_Owner, false, "Arming bomb... %d", 4 - Weapon.m_BombCounter / 3);
 		if(Weapon.m_BombCounter++ > 12 && Weapon.GameServer()->m_pController->TriggerWeapon(&Weapon))
 		{
 			Weapon.m_DestructionTick = Weapon.Server()->Tick() + 20.0f * Weapon.Server()->TickSpeed();
@@ -386,30 +386,18 @@ void CWeaponBehaviorExecutor::Trigger(CWeapon &Weapon)
 	{
 		Weapon.m_TriggerTick = Weapon.Server()->Tick() + 0.25f * Weapon.Server()->TickSpeed();
 		Weapon.GameServer()->CreateEffect(FX_SMALLELECTRIC, Weapon.m_Pos);
+		int PickupType = POWERUP_KIT;
 		if(frandom() < 0.35f)
-			Weapon.GameServer()->m_pController->DropPickup(Weapon.m_Pos + vec2(0, -6),
-														   POWERUP_HEALTH,
-														   vec2(frandom() - frandom(), frandom() - frandom() * 1.4f) *
-															   14.0f,
-														   0);
+			PickupType = POWERUP_HEALTH;
 		else if(frandom() < 0.4f)
-			Weapon.GameServer()->m_pController->DropPickup(Weapon.m_Pos + vec2(0, -6),
-														   POWERUP_AMMO,
-														   vec2(frandom() - frandom(), frandom() - frandom() * 1.4f) *
-															   14.0f,
-														   0);
+			PickupType = POWERUP_AMMO;
 		else if(frandom() < 0.6f)
-			Weapon.GameServer()->m_pController->DropPickup(Weapon.m_Pos + vec2(0, -6),
-														   POWERUP_ARMOR,
-														   vec2(frandom() - frandom(), frandom() - frandom() * 1.4f) *
-															   14.0f,
-														   0);
-		else
-			Weapon.GameServer()->m_pController->DropPickup(Weapon.m_Pos + vec2(0, -6),
-														   POWERUP_KIT,
-														   vec2(frandom() - frandom(), frandom() - frandom() * 1.4f) *
-															   14.0f,
-														   0);
+			PickupType = POWERUP_ARMOR;
+		Weapon.GameServer()->m_pController->DropPickup(
+			Weapon.m_Pos + vec2(0, -6),
+			PickupType,
+			vec2(frandom() - frandom(), frandom() - frandom() * 1.4f) * 14.0f,
+			0);
 	}
 	else if(WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_ELECTROWALL))
 	{

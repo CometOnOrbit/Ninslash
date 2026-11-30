@@ -190,31 +190,23 @@ void CProjectile::Tick()
 		m_StartTick = Server()->Tick() - 1;
 		m_Pos = CurPos;
 
-		// m_Direction.y *= -1;
-		// m_Direction.x *= -1;
-
-		// vec2 d = (ReflectChr->m_Pos+vec2(0, -24))-PrevPos;
-		// d += vec2(frandom()-frandom(), frandom()-frandom()) * length(d) * 0.4f;
-		// m_Direction = -normalize(d);
-
-		vec2 d = (ReflectChr->m_Pos + vec2(0, -24)) - PrevPos;
-		m_Direction = GameServer()->Collision()->Reflect(m_Direction, normalize(d));
-		m_Vel2 = GameServer()->Collision()->Reflect(m_Vel2, normalize(d));
+		const vec2 Normal = normalize((ReflectChr->m_Pos + vec2(0, -24)) - PrevPos);
+		m_Direction = GameServer()->Collision()->Reflect(m_Direction, Normal);
+		m_Vel2 = GameServer()->Collision()->Reflect(m_Vel2, Normal);
 		GameServer()->CreateBuildingHit(CurPos);
 	}
 
 	if(Collide)
 	{
-		if(GameServer()->Collision()->CheckBlocks(CurPos))
-			GameServer()->DamageBlocks(CurPos, m_Damage, 1);
-		else if(GameServer()->Collision()->CheckBlocks(CurPos + vec2(-4, -4)))
-			GameServer()->DamageBlocks(CurPos + vec2(-4, -4), m_Damage, 1);
-		else if(GameServer()->Collision()->CheckBlocks(CurPos + vec2(4, -4)))
-			GameServer()->DamageBlocks(CurPos + vec2(4, -4), m_Damage, 1);
-		else if(GameServer()->Collision()->CheckBlocks(CurPos + vec2(-4, 4)))
-			GameServer()->DamageBlocks(CurPos + vec2(-4, 4), m_Damage, 1);
-		else if(GameServer()->Collision()->CheckBlocks(CurPos + vec2(4, 4)))
-			GameServer()->DamageBlocks(CurPos + vec2(4, 4), m_Damage, 1);
+		static const vec2 s_aOffsets[5] = {vec2(0, 0), vec2(-4, -4), vec2(4, -4), vec2(-4, 4), vec2(4, 4)};
+		for(int i = 0; i < 5; ++i)
+		{
+			if(GameServer()->Collision()->CheckBlocks(CurPos + s_aOffsets[i]))
+			{
+				GameServer()->DamageBlocks(CurPos + s_aOffsets[i], m_Damage, 1);
+				break;
+			}
+		}
 	}
 
 	const bool Clipped = GameLayerClipped(CurPos);
@@ -307,6 +299,7 @@ void CProjectile::Tick()
 				GameServer()->CreateExplosion(CurPos, m_Source, m_ExplosionDamageScale);
 
 			GameServer()->m_World.DestroyEntity(this);
+			return;
 		}
 	}
 

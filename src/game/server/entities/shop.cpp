@@ -112,41 +112,15 @@ void CShop::SurvivalReset()
 
 void CShop::Tick()
 {
-	if(m_SnapTick && m_SnapTick < Server()->Tick() - Server()->TickSpeed() * 5.0f)
+	if(!m_PveTransient && m_SnapTick && m_SnapTick < Server()->Tick() - Server()->TickSpeed() * 5.0f)
 	{
 		if(GameServer()->StoreEntity(m_ObjType, m_Type, 0, m_Pos.x, m_Pos.y))
 		{
+			m_Stored = true;
 			GameServer()->m_World.DestroyEntity(this);
 			return;
 		}
 	}
-
-	/*
-	if (m_Item >= 0)
-	{
-		CCharacter *apEnts[MAX_CLIENTS];
-		int Num = GameServer()->m_World.FindEntities(m_Pos+vec2(0, -24), 16.0f, (CEntity**)apEnts, MAX_CLIENTS,
-	CGameWorld::ENTTYPE_CHARACTER);
-
-		int Bots = 0;
-		bool Taken = false;
-
-		for(int i = 0; i < Num; i++)
-		{
-			if (apEnts[i]->m_IsBot)
-				Bots++;
-			else
-				Taken = apEnts[i]->GiveBuff(m_Item);
-		}
-
-		//if (Num - Bots > 0)
-		if (Taken)
-		{
-			m_Item = -1;
-			m_ItemTakenTick = GameServer()->Server()->Tick();
-		}
-	}
-	*/
 }
 
 void CShop::Snap(int SnappingClient)

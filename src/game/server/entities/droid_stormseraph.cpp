@@ -291,7 +291,7 @@ void CStormSeraph::TickShot(int i)
 			return;
 		}
 		s.m_Pos = Floor;
-		for(int c = 0; c < MAX_CHARACTERS; c++)
+		for(int c = 0; c < MAX_CLIENTS; c++)
 		{
 			CCharacter *pChr = GameServer()->GetPlayerChar(c);
 			if(!pChr || !pChr->IsAlive() || pChr->m_IsBot || m_aHitCooldown[c] > Server()->Tick())
@@ -351,7 +351,7 @@ void CStormSeraph::TickAct(int Elapsed)
 				m_Dashing = true;
 				m_DashDir = normalize(m_Aim + vec2(0, 20.0f) - m_Pos);
 				m_DiveStart = Server()->Tick();
-				for(int c = 0; c < MAX_CHARACTERS; c++)
+				for(int c = 0; c < MAX_CLIENTS; c++)
 					m_aHitCooldown[c] = 0;
 				GameServer()->CreateSound(m_Pos, SOUND_DASH);
 			}
@@ -359,7 +359,7 @@ void CStormSeraph::TickAct(int Elapsed)
 		}
 		m_Vel = m_DashDir * SeraphDiveSpeed(PartAlive(SERAPH_PART_WINGS));
 		m_Dir = m_DashDir.x >= 0.0f ? 1 : -1;
-		for(int c = 0; c < MAX_CHARACTERS; c++)
+		for(int c = 0; c < MAX_CLIENTS; c++)
 		{
 			CCharacter *pChr = GameServer()->GetPlayerChar(c);
 			if(!pChr || !pChr->IsAlive() || pChr->m_IsBot || m_aHitCooldown[c] > Server()->Tick() || distance(pChr->m_Pos, m_Pos) > 82.0f)
@@ -474,7 +474,7 @@ void CStormSeraph::TickAct(int Elapsed)
 				m_PlungeStage = 2;
 				m_StageTick = Server()->Tick();
 				GameServer()->CreateSound(m_Pos, SOUND_DASH);
-				for(int c = 0; c < MAX_CHARACTERS; c++)
+				for(int c = 0; c < MAX_CLIENTS; c++)
 					m_aHitCooldown[c] = 0;
 			}
 		}

@@ -67,6 +67,8 @@ CAI::~CAI()
 void CAI::SetVisionSuppressed(bool Suppressed)
 {
 	m_VisionSuppressed = Suppressed;
+	if(!Suppressed)
+		m_VisionSuppressedUntilTick = 0;
 	if(Suppressed)
 	{
 		m_pTargetPlayer = 0;
@@ -80,6 +82,14 @@ void CAI::SetVisionSuppressed(bool Suppressed)
 	}
 }
 
+void CAI::SuppressVisionUntil(int EndTick)
+{
+	if(EndTick <= GameServer()->Server()->Tick())
+		return;
+	m_VisionSuppressedUntilTick = max(m_VisionSuppressedUntilTick, EndTick);
+	SetVisionSuppressed(true);
+}
+
 void CAI::Reset()
 {
 	if(m_pPath)
@@ -87,6 +97,7 @@ void CAI::Reset()
 		delete m_pPath;
 		m_pPath = 0;
 	}
+	m_pVisible = 0;
 
 	m_WaypointUpdateNeeded = true;
 	m_WayPointUpdateTick = 0;
@@ -151,6 +162,7 @@ void CAI::Reset()
 
 	m_pTargetPlayer = 0;
 	m_VisionSuppressed = false;
+	m_VisionSuppressedUntilTick = 0;
 	m_PlayerPos = vec2(0, 0);
 	m_TargetPos = vec2(0, 0);
 	m_PlayerSpotTimer = 0;
@@ -223,10 +235,10 @@ void CAI::TriggerEvent(int EventNum, float InHowManySeconds)
 
 void CAI::OnEvent(int EventNum)
 {
-	if(EventNum == EVENT_DROPWEAPON)
+	if(EventNum == EVENT_DROPWEAPON && Player() && Player()->GetCharacter())
 		Player()->GetCharacter()->DropWeapon();
 
-	if(EventNum == EVENT_DIE)
+	if(EventNum == EVENT_DIE && Player() && Player()->GetCharacter())
 		Player()->GetCharacter()->m_DelayedKill = true;
 
 	if(EventNum == EVENT_FLEE)
@@ -273,6 +285,9 @@ void CAI::Stun(int Time)
 
 void CAI::Panic()
 {
+	if(!Player() || !Player()->GetCharacter())
+		return;
+
 	Player()->GetCharacter()->SetEmoteFor(EMOTE_PAIN, 2, 2, false);
 	m_DontMoveTick = GameServer()->Server()->Tick() + GameServer()->Server()->TickSpeed() * 1;
 
@@ -383,11 +398,14 @@ bool CAI::UpdateWaypoint()
 		m_WaypointUpdateNeeded = false;
 		m_WayPointUpdateTick = GameServer()->Server()->Tick();
 
-		// if (GameServer()->Collision()->AStar(m_Pos + vec2(0, -16), m_TargetPos))
 		if(GameServer()->Collision()->AStar(m_TargetPos, m_Pos + vec2(0, -16)))
 		{
 			if(m_pPath)
+			{
 				delete m_pPath;
+				m_pPath = 0;
+			}
+			m_pVisible = 0;
 
 			m_pPath = GameServer()->Collision()->GetPath();
 			GameServer()->Collision()->ForgetAboutThePath();
@@ -397,29 +415,23 @@ bool CAI::UpdateWaypoint()
 
 			m_pVisible = m_pPath->GetVisible(GameServer(), m_Pos - vec2(0, 16));
 
-			// for (int i = 0; i < 20; i++)
-			//	new CStaticlaser(&GameServer()->m_World, GameServer()->Collision()->m_aPath[i],
-			// GameServer()->Collision()->m_aPath[i+1], 5+i*2);
-
 			if(m_pVisible)
 			{
-				// m_WaypointPos = m_pPath->m_Pos;
 				m_WaypointPos = m_pVisible->m_Pos;
 				m_WaypointDir = m_WaypointPos - m_Pos;
 				return true;
 			}
-			else
-				return false;
-
-			// new CStaticlaser(&GameServer()->m_World, m_Pos, m_TargetPos, 20);
+			return false;
 		}
 	}
 
 	if(m_pVisible && abs(m_WaypointPos.x - m_pVisible->m_Pos.x) < 70 &&
-	   abs(m_WaypointPos.y - m_pVisible->m_Pos.y) < 70) // m_TargetTimer++ > 10
+	   abs(m_WaypointPos.y - m_pVisible->m_Pos.y) < 70)
 	{
 		m_TargetTimer = 0;
 		m_pVisible = m_pVisible->GetVisible(GameServer(), m_Pos - vec2(0, 16));
+		if(!m_pVisible)
+			return false;
 		m_WaypointPos = m_pVisible->m_Pos;
 		m_WaypointDir = m_WaypointPos - m_Pos;
 
@@ -427,86 +439,6 @@ bool CAI::UpdateWaypoint()
 	}
 
 	return false;
-
-	// if (distance(m_WaypointPos, m_LastPos) < 100) // || m_TargetTimer++ > 30)// && m_WayPointUpdateWait > 10)
-	if(m_TargetTimer++ > 80 && (!m_pVisible || m_WaypointUpdateNeeded))
-	{
-		m_TargetTimer = 0;
-
-		m_WayFound = false;
-
-		vec2 To = m_TargetPos - m_Pos;
-
-		if(length(To) > 200)
-			To = normalize(m_TargetPos - m_Pos) * 200;
-
-		To += m_Pos;
-		To.y -= 70;
-
-		GameServer()->Collision()->IntersectLine(m_Pos, To, 0x0, &To);
-
-		if(GameServer()->Collision()->AStar(To, m_TargetPos))
-		{
-			if(m_pPath)
-			{
-				delete m_pPath;
-				m_pVisible = 0;
-			}
-			m_pPath = GameServer()->Collision()->GetPath();
-			GameServer()->Collision()->ForgetAboutThePath();
-
-			if(!m_pPath)
-				return false;
-
-			m_pVisible = m_pPath->GetVisible(GameServer(), m_Pos - vec2(0, 16));
-
-			m_WayPointUpdateWait = 0;
-			m_WayFound = true;
-
-			m_WaypointPos = m_pPath->m_Pos;
-			m_WaypointDir = m_WaypointPos - m_Pos;
-
-			m_WaypointUpdateNeeded = false;
-			m_WayPointUpdateTick = GameServer()->Server()->Tick();
-		}
-
-		if(m_WayFound)
-		{
-			const vec2 PathDelta =
-				GameServer()->Collision()->m_aPath[GameServer()->Collision()->m_PathLen] - m_TargetPos;
-			const vec2 DirectDelta = m_Pos - m_TargetPos;
-			if(dot(PathDelta, PathDelta) > dot(DirectDelta, DirectDelta))
-			{
-				m_WayFound = false;
-				m_WaypointPos = m_TargetPos;
-			}
-		}
-	}
-
-	m_WayPointUpdateWait++;
-
-	if(m_pVisible)
-	{
-		m_WaypointPos = m_pVisible->m_Pos;
-		m_WaypointDir = m_WaypointPos - m_Pos;
-
-		m_pVisible = m_pVisible->GetVisible(GameServer(), m_Pos - vec2(0, 16));
-
-		m_WayVisibleUpdateTick = GameServer()->Server()->Tick();
-	}
-
-	// check target
-
-	const vec2 FinalTargetDelta = m_Pos - m_TargetPos;
-	if(dot(FinalTargetDelta, FinalTargetDelta) < 600.0f * 600.0f &&
-	   !GameServer()->Collision()->FastIntersectLine(m_Pos, m_TargetPos))
-	{
-		m_WaypointPos = m_TargetPos;
-		m_WaypointDir = m_WaypointPos - m_Pos;
-		return true;
-	}
-
-	return m_WayFound;
 }
 
 void CAI::WallRun()
@@ -882,74 +814,6 @@ bool CAI::MoveTowardsWaypoint(bool Freestyle)
 					m_Move = 1;
 				if(frandom() < 0.02f)
 					m_Move = -1;
-
-				/*
-				if (Player()->GetCharacter()->Wallrun())
-				{
-					m_Move = 0;
-					m_Jump = 0;
-					m_Hook = 0;
-
-					if (!GameServer()->Collision()->IsTileSolid(m_Pos.x, m_Pos.y-48))
-						break;
-				}
-
-				if (Player()->GetCharacter()->IsGrounded())
-				{
-					if (Player()->GetCharacter()->GetCore().m_JetpackPower > 150)
-					{
-						m_Jump = 1;
-						if (rand()%6 == 2)
-							m_Move = -1;
-						else if (rand()%6 == 2)
-							m_Move = 1;
-					}
-					else
-					// load jetpack for a while if needed
-					{
-						m_Move = 0;
-						m_Hook = 0;
-					}
-				}
-				else
-				{
-					if (Player()->GetCharacter()->GetCore().m_JetpackPower > 50)
-					{
-						m_Hook = 1;
-						m_Direction = vec2(0, -1);
-					}
-
-					if (Player()->GetCharacter()->GetCore().m_JetpackPower > 20)
-						m_Jump = 1;
-
-					if (Player()->GetCharacter()->GetCore().m_OnWall)
-					{
-						m_Jump = 1;
-						//m_Move *= -1;
-					}
-
-					if (GameServer()->Collision()->IsTileSolid(m_Pos.x + 48, m_Pos.y-32))
-					{
-						//m_MoveType = MOVE_UPRIGHT;
-						m_Move = 1;
-					}
-
-					else if (GameServer()->Collision()->IsTileSolid(m_Pos.x - 48, m_Pos.y-32))
-					{
-						//m_MoveType = MOVE_UPLEFT;
-						m_Move = -1;
-					}
-
-
-					//if (GameServer()->Collision()->FastIntersectLine(m_Pos+vec2(0, -32), m_Pos+vec2(0, -64)))
-					//	Freestyle = true;
-
-					if (GameServer()->Collision()->FastIntersectLine(m_Pos+vec2(-24, -32), m_Pos+vec2(-24, -48)))
-						m_MoveType = MOVE_UPRIGHT;
-					else if (GameServer()->Collision()->FastIntersectLine(m_Pos+vec2(+24, -32), m_Pos+vec2(+24, -48)))
-						m_MoveType = MOVE_UPLEFT;
-				}
-			*/
 			}
 			break;
 
@@ -957,15 +821,16 @@ bool CAI::MoveTowardsWaypoint(bool Freestyle)
 				break;
 		};
 
-		// if (length(normalize(m_DisplayDirection)-normalize(m_TargetPos)) < 0.3f &&
-		// GameServer()->Collision()->IntersectLine(m_Pos, m_Pos+normalize(m_DisplayDirection)*400, 0x0, 0x0))
-		if(m_DisplayDirection.y < 0 && m_MoveType != MOVE_IDLE && m_MoveType != MOVE_DOWN &&
-		   !GameServer()->Collision()->IntersectLine(m_Pos, m_Pos + normalize(m_DisplayDirection) * 150, 0x0, 0x0) &&
-		   GameServer()->Collision()->IntersectLine(
-			   m_Pos + normalize(m_DisplayDirection) * 150, m_Pos + normalize(m_DisplayDirection) * 350, 0x0, 0x0))
+		if(m_DisplayDirection.y < 0 && m_MoveType != MOVE_IDLE && m_MoveType != MOVE_DOWN)
 		{
-			m_Hook = 1;
-			m_HookTimer = 10 + rand() % 20;
+			const vec2 NormDisplayDir = normalize(m_DisplayDirection);
+			const vec2 NearProbe = m_Pos + NormDisplayDir * 150.0f;
+			if(!GameServer()->Collision()->IntersectLine(m_Pos, NearProbe, 0x0, 0x0) &&
+			   GameServer()->Collision()->IntersectLine(NearProbe, m_Pos + NormDisplayDir * 350.0f, 0x0, 0x0))
+			{
+				m_Hook = 1;
+				m_HookTimer = 10 + rand() % 20;
+			}
 		}
 
 		if(frandom() < 0.02f)
@@ -1000,37 +865,6 @@ bool CAI::MoveTowardsWaypoint(bool Freestyle)
 	// teach some basic moves to override shitty waypoint logic
 	float Vel = Player()->GetCharacter()->GetCore().m_Vel.x;
 
-	// abuse the bug / use the feature that lets the character keep sliding if coming from tunnel, don't fix it
-	/*
-	if (Player()->GetCharacter()->GetCore().m_Slide > 0)
-	{
-		if (!Player()->GetCharacter()->GetCore().IsGrounded())
-		{
-			if (Vel < -3)
-			{
-				m_Move = -1;
-				m_Hook = 1;
-				m_Direction = vec2(-50.0f, -100.0f);
-			}
-			else
-			if (Vel > 3)
-			{
-				m_Move = 1;
-				m_Hook = 1;
-				m_Direction = vec2(50.0f, -100.0f);
-			}
-		}
-		else
-		{
-			// save some fuel for the possible flight
-			if (Player()->GetCharacter()->GetCore().m_JetpackPower < 60)
-				m_Hook = 0;
-
-			m_Move = Vel < 0.0f ? -1 : 1;
-		}
-	}
-	*/
-
 	// avoid acid pools
 	if(GameServer()->Collision()->IsInFluid(m_Pos.x, m_Pos.y + 32) ||
 	   GameServer()->Collision()->IsInFluid(m_Pos.x, m_Pos.y + 64))
@@ -1050,26 +884,31 @@ bool CAI::MoveTowardsWaypoint(bool Freestyle)
 	vec2 Pos = Player()->GetCharacter()->GetCore().m_Pos;
 
 	// avoid sawblades
-	for(int x = 1; x < 6; x++)
+	if(m_Move == -1 || m_Move == 1)
 	{
-		for(int y = 0; y < 2; y++)
+		bool Avoided = false;
+		for(int x = 1; x < 6 && !Avoided; x++)
 		{
-			if((m_Move == -1 && GameServer()->Collision()->IsSawblade(Pos + vec2(-x, y - 1) * 32.0f)) ||
-			   (m_Move == 1 && GameServer()->Collision()->IsSawblade(Pos + vec2(x, y - 1) * 32.0f)))
+			for(int y = 0; y < 2; y++)
 			{
-				m_Move *= -1;
-
-				// load fuel
-				if(Player()->GetCharacter()->GetCore().IsGrounded())
+				if(GameServer()->Collision()->IsSawblade(Pos + vec2(m_Move * x, y - 1) * 32.0f))
 				{
-					if(Player()->GetCharacter()->GetCore().m_JetpackPower < 50)
-					{
-						m_Jump = 0;
-						m_Hook = 0;
-					}
+					m_Move *= -1;
 
-					if(Player()->GetCharacter()->GetCore().m_JetpackPower > 60)
-						m_Jump = 1;
+					// load fuel
+					if(Player()->GetCharacter()->GetCore().IsGrounded())
+					{
+						if(Player()->GetCharacter()->GetCore().m_JetpackPower < 50)
+						{
+							m_Jump = 0;
+							m_Hook = 0;
+						}
+
+						if(Player()->GetCharacter()->GetCore().m_JetpackPower > 60)
+							m_Jump = 1;
+					}
+					Avoided = true;
+					break;
 				}
 			}
 		}
@@ -1129,35 +968,12 @@ bool CAI::MoveTowardsWaypoint(bool Freestyle)
 				m_MoveType = MOVE_UPLEFT;
 		}
 	}
-	/*
-	else
-	{
-		if (m_LastPos.y > m_WaypointPos.y)
-			m_MoveType = MOVE_UP;
-		else
-			m_MoveType = MOVE_IDLE;
-	}
-	*/
-
-	/*
-	bool Floor = false;
-	for (int y = 1; y < 30; y++)
-		if (GameServer()->Collision()->IsTileSolid(m_Pos.x, m_Pos.y + y*32))
-		{
-			Floor = true;
-			break;
-		}
-
-	if (!Floor && (m_MoveType != MOVE_DOWN || m_MoveType != MOVE_UP || m_MoveType != MOVE_UPLEFT || m_MoveType !=
-	MOVE_UPRIGHT)) m_MoveType = MOVE_UP;
-	*/
-
 	if(m_MoveType == MOVE_DOWN && GameServer()->Collision()->IsTileSolid(m_Pos.x, m_Pos.y + 40))
 	{
 		if(m_Pos.x > m_TargetPos.x)
 			m_MoveType = MOVE_LEFT;
 		else if(m_Pos.x < m_TargetPos.x)
-			m_MoveType = MOVE_LEFT;
+			m_MoveType = MOVE_RIGHT;
 	}
 
 	return false;
@@ -1289,31 +1105,13 @@ void CAI::ReactToPlayer()
 
 void CAI::ShootAtBlocks()
 {
-	if(GameServer()->Collision()->CheckBlocks(m_Pos + normalize(m_Direction) * 30) ||
-	   GameServer()->Collision()->CheckBlocks(m_Pos + normalize(m_Direction) * 60) ||
-	   GameServer()->Collision()->CheckBlocks(m_Pos + normalize(m_Direction) * 120))
-		m_Attack = 1;
-
-	return;
-
-	/*
-	float Range = WeaponShootRange();
-
-	if (Range < 40)
+	if(dot(m_Direction, m_Direction) <= 1e-6f)
 		return;
-
-	if (Range > 1000)
-		Range = 1000;
-
-	vec2 To = m_Pos + vec2(0, -6) + m_Direction * Range;
-	if (GameServer()->Collision()->IntersectBlocks(m_Pos, To))
-	{
+	const vec2 Dir = normalize(m_Direction);
+	if(GameServer()->Collision()->CheckBlocks(m_Pos + Dir * 30.0f) ||
+	   GameServer()->Collision()->CheckBlocks(m_Pos + Dir * 60.0f) ||
+	   GameServer()->Collision()->CheckBlocks(m_Pos + Dir * 120.0f))
 		m_Attack = 1;
-
-		//if (frandom()*20 < 2 && Range > 200)
-		//	m_DontMoveTick = GameServer()->Server()->Tick() + GameServer()->Server()->TickSpeed()*(1+frandom());
-	}
-	*/
 }
 
 bool CAI::HasLineOfSight(CCharacter *pCharacter)
@@ -1759,39 +1557,39 @@ bool CAI::SeekRandomWaypoint()
 bool CAI::SeekClosestFriend(bool OnlyUnharmed)
 {
 	CCharacter *pClosestCharacter = 0;
-	int ClosestDistance = 0;
+	float ClosestDistanceSq = 0.0f;
+	const bool IsTeamplay = GameServer()->m_pController->IsTeamplay();
+	if(!IsTeamplay)
+		return false;
 
-	// FIRST_BOT_ID, fix
+	const int MinCalmTick = GameServer()->Server()->Tick() - GameServer()->Server()->TickSpeed() * 5;
+
 	for(int i = 0; i < MAX_CHARACTERS; i++)
 	{
 		CCharacter *pCharacter = GameServer()->GetCoreChar(i);
 		if(!pCharacter || IsSelf(pCharacter) || !pCharacter->IsAlive())
 			continue;
 
-		if(pCharacter->GetTeam() != Player()->GetTeam() || !GameServer()->m_pController->IsTeamplay())
+		if(pCharacter->GetTeam() != Player()->GetTeam())
 			continue;
 
-		if(OnlyUnharmed)
-		{
-			if(pCharacter->m_DamageTakenTick >
-				   GameServer()->Server()->Tick() - GameServer()->Server()->TickSpeed() * 5 ||
-			   pCharacter->m_AttackTick > GameServer()->Server()->Tick() - GameServer()->Server()->TickSpeed() * 5)
-				continue;
-		}
+		if(OnlyUnharmed && (pCharacter->m_DamageTakenTick > MinCalmTick || pCharacter->m_AttackTick > MinCalmTick))
+			continue;
 
-		int Distance = distance(pCharacter->m_Pos, m_LastPos);
-		if((!pClosestCharacter || Distance < ClosestDistance))
+		const vec2 Delta = pCharacter->m_Pos - m_LastPos;
+		const float DistSq = dot(Delta, Delta);
+		if(!pClosestCharacter || DistSq < ClosestDistanceSq)
 		{
 			pClosestCharacter = pCharacter;
-			ClosestDistance = Distance;
-			m_PlayerDirection = pCharacter->m_Pos - m_LastPos;
-			m_PlayerPos = pCharacter->m_Pos;
+			ClosestDistanceSq = DistSq;
 		}
 	}
 
 	if(pClosestCharacter)
 	{
-		m_PlayerDistance = ClosestDistance;
+		m_PlayerDirection = pClosestCharacter->m_Pos - m_LastPos;
+		m_PlayerPos = pClosestCharacter->m_Pos;
+		m_PlayerDistance = (int)sqrtf(ClosestDistanceSq);
 		return true;
 	}
 
@@ -1801,25 +1599,24 @@ bool CAI::SeekClosestFriend(bool OnlyUnharmed)
 bool CAI::SeekClosestReactor()
 {
 	CBuilding *pClosestBuilding = 0;
-	int ClosestDistance = 0;
+	float ClosestDistanceSq = 0.0f;
+	const bool DefenseActive = GameServer()->m_pController->IsReactorDefenseActive();
 
-	CBuilding *apEnts[9999];
-	int Num = GameServer()->m_World.FindEntities(m_LastPos, 0, (CEntity **)apEnts, 9999, CGameWorld::ENTTYPE_BUILDING);
-
-	for(int i = 0; i < Num; ++i)
+	for(CBuilding *pBuilding = (CBuilding *)GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_BUILDING);
+		pBuilding;
+		pBuilding = (CBuilding *)pBuilding->TypeNext())
 	{
-		CBuilding *pBuilding = apEnts[i];
-
 		if(pBuilding->m_Type != BUILDING_REACTOR)
 			continue;
-		if(GameServer()->m_pController->IsReactorDefenseActive() && !pBuilding->m_PveReactorObjective)
+		if(DefenseActive && !pBuilding->m_PveReactorObjective)
 			continue;
 
-		int Distance = distance(pBuilding->m_Pos, m_LastPos);
-		if(!pClosestBuilding || Distance < ClosestDistance)
+		const vec2 Delta = pBuilding->m_Pos - m_LastPos;
+		const float DistSq = dot(Delta, Delta);
+		if(!pClosestBuilding || DistSq < ClosestDistanceSq)
 		{
 			pClosestBuilding = pBuilding;
-			ClosestDistance = Distance;
+			ClosestDistanceSq = DistSq;
 		}
 	}
 
@@ -1871,41 +1668,36 @@ bool CAI::PrioritizeReactorObjective()
 bool CAI::SeekClosestHuman()
 {
 	CCharacter *pClosestCharacter = 0;
-	int ClosestDistance = 0;
+	float ClosestDistanceSq = 0.0f;
+	const bool IsTeamplay = GameServer()->m_pController->IsTeamplay();
 
-	// FIRST_BOT_ID, fix
 	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		CPlayer *pPlayer = GameServer()->m_apPlayers[i];
-		if(!pPlayer)
+		if(!pPlayer || IsSelf(pPlayer) || GameServer()->IsBot(i))
 			continue;
 
-		if(IsSelf(pPlayer) || GameServer()->IsBot(i))
-			continue;
-
-		if(pPlayer->GetTeam() == Player()->GetTeam() && GameServer()->m_pController->IsTeamplay())
+		if(IsTeamplay && pPlayer->GetTeam() == Player()->GetTeam())
 			continue;
 
 		CCharacter *pCharacter = pPlayer->GetCharacter();
-		if(!pCharacter)
+		if(!pCharacter || !pCharacter->IsAlive())
 			continue;
 
-		if(!pCharacter->IsAlive())
-			continue;
-
-		int Distance = distance(pCharacter->m_Pos, m_LastPos);
-		if((!pClosestCharacter || Distance < ClosestDistance))
+		const vec2 Delta = pCharacter->m_Pos - m_LastPos;
+		const float DistSq = dot(Delta, Delta);
+		if(!pClosestCharacter || DistSq < ClosestDistanceSq)
 		{
 			pClosestCharacter = pCharacter;
-			ClosestDistance = Distance;
-			m_PlayerDirection = pCharacter->m_Pos - m_LastPos;
-			m_PlayerPos = pCharacter->m_Pos;
+			ClosestDistanceSq = DistSq;
 		}
 	}
 
 	if(pClosestCharacter)
 	{
-		m_PlayerDistance = ClosestDistance;
+		m_PlayerDirection = pClosestCharacter->m_Pos - m_LastPos;
+		m_PlayerPos = pClosestCharacter->m_Pos;
+		m_PlayerDistance = (int)sqrtf(ClosestDistanceSq);
 		return true;
 	}
 
@@ -1915,28 +1707,28 @@ bool CAI::SeekClosestHuman()
 bool CAI::SeekClosestEnemy()
 {
 	CCharacter *pClosestCharacter = 0;
-	int ClosestDistance = 0;
+	float ClosestDistanceSq = 0.0f;
 
-	// FIRST_BOT_ID, fix
 	for(int i = 0; i < MAX_CHARACTERS; i++)
 	{
 		CCharacter *pCharacter = GameServer()->GetCoreChar(i);
 		if(SkipAiEnemy(GameServer(), Player(), pCharacter))
 			continue;
 
-		int Distance = distance(pCharacter->m_Pos, m_LastPos);
-		if((!pClosestCharacter || Distance < ClosestDistance))
+		const vec2 Delta = pCharacter->m_Pos - m_LastPos;
+		const float DistSq = dot(Delta, Delta);
+		if(!pClosestCharacter || DistSq < ClosestDistanceSq)
 		{
 			pClosestCharacter = pCharacter;
-			ClosestDistance = Distance;
-			m_PlayerDirection = pCharacter->m_Pos - m_LastPos;
-			m_PlayerPos = pCharacter->m_Pos;
+			ClosestDistanceSq = DistSq;
 		}
 	}
 
 	if(pClosestCharacter)
 	{
-		m_PlayerDistance = ClosestDistance;
+		m_PlayerDirection = pClosestCharacter->m_Pos - m_LastPos;
+		m_PlayerPos = pClosestCharacter->m_Pos;
+		m_PlayerDistance = (int)sqrtf(ClosestDistanceSq);
 		return true;
 	}
 
@@ -2072,6 +1864,9 @@ void CAI::Tick()
 	else
 		return;
 
+	if(m_VisionSuppressedUntilTick > 0 && GameServer()->Server()->Tick() >= m_VisionSuppressedUntilTick)
+		SetVisionSuppressed(false);
+
 	if(m_VisionSuppressed)
 	{
 		m_pTargetPlayer = 0;
@@ -2107,6 +1902,9 @@ void CAI::Tick()
 	HandleEmotions();
 	m_DispersionTick++;
 
+	if(!Player()->GetCharacter())
+		return;
+
 	bool HoldAttack = false;
 	CWeapon *pWeapon = Player()->GetCharacter()->GetWeapon();
 	const int FiringType = pWeapon ? pWeapon->GetWeaponProfile().m_Combat.m_FiringType : WFT_NONE;
@@ -2131,8 +1929,12 @@ void CAI::Tick()
 		PrioritizeReactorObjective();
 		UseItems();
 
+		CCharacter *pSelfChr = Player()->GetCharacter();
+		if(!pSelfChr)
+			return;
+
 		if(m_AutoWeaponChange)
-			Player()->GetCharacter()->AutoWeaponChange();
+			pSelfChr->AutoWeaponChange();
 
 		if(m_DontMoveTick > GameServer()->Server()->Tick())
 		{
@@ -2141,7 +1943,7 @@ void CAI::Tick()
 			m_Jump = 0;
 		}
 
-		if(m_LastJump == 1 && Player()->GetCharacter()->GetCore().m_Jetpack == 0)
+		if(m_LastJump == 1 && pSelfChr->GetCore().m_Jetpack == 0)
 			m_Jump = 0;
 
 		if(m_AirJump && m_AirJump++ < 4)
@@ -2150,8 +1952,7 @@ void CAI::Tick()
 			m_Down = 1;
 		}
 
-		if(Player()->GetCharacter())
-			m_LastPos = Player()->GetCharacter()->m_Pos;
+		m_LastPos = pSelfChr->m_Pos;
 		m_LastMove = m_Move;
 		m_LastJump = m_Jump;
 		m_LastAttack = m_Attack;
@@ -2180,8 +1981,11 @@ void CAI::Tick()
 		m_ChargeStartTick = 0;
 	}
 
+	// Re-fetch active weapon in case DoBehavior/UseItems/AutoWeaponChange swapped or dropped it.
+	pWeapon = Player()->GetCharacter() ? Player()->GetCharacter()->GetWeapon() : 0;
+
 	// Flails and scissors let go once the hit would land on the target instead of on the random timer.
-	if(HoldAttack && m_pTargetPlayer && m_pTargetPlayer->GetCharacter())
+	if(HoldAttack && pWeapon && Player()->GetCharacter() && m_pTargetPlayer && m_pTargetPlayer->GetCharacter())
 	{
 		const CWeaponDefinition &Definition = pWeapon->GetWeaponProfile().m_Definition;
 		const int Charge = pWeapon->GetCharge();

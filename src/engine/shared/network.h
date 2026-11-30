@@ -249,6 +249,7 @@ class CNetRecvUnpacker
 	NETADDR m_Addr;
 	CNetConnection *m_pConnection;
 	int m_CurrentChunk;
+	int m_CurrentOffset;
 	int m_ClientID;
 	CNetPacketConstruct m_Data;
 	unsigned char m_aBuffer[NET_MAX_PACKETSIZE];

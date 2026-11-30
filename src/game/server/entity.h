@@ -109,6 +109,7 @@ class CEntity
 			back to it's starting state or perhaps destroys it.
 	*/
 	virtual void Reset() {}
+	virtual void SurvivalReset() {}
 
 	/*
 		Function: tick

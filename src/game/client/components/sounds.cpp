@@ -18,7 +18,7 @@ static void LoadMusicLayerConfig(IStorage *pStorage)
 	IOHANDLE File = pStorage->OpenFile("music_layers.cfg", IOFLAG_READ, IStorage::TYPE_ALL);
 	if(!File)
 		return;
-	// TODO!
+	io_close(File);
 }
 
 struct CUserData

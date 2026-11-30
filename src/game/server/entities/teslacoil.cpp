@@ -37,12 +37,27 @@ CTeslacoil::CTeslacoil(CGameWorld *pGameWorld, vec2 Pos, int Team, int OwnerPlay
 	}
 }
 
+void CTeslacoil::TriggerDestroy()
+{
+	if(m_Stored || m_MarkedForDestroy)
+		return;
+	if(m_PveTransient)
+	{
+		GameServer()->m_World.DestroyEntity(this);
+		return;
+	}
+	RefundPveKit();
+	GameServer()->CreateExplosion(m_Pos, CAttackSource::Building(m_DamageOwner, m_Type));
+	GameServer()->m_World.DestroyEntity(this);
+}
+
 void CTeslacoil::Tick()
 {
-	if(m_SnapTick && m_SnapTick < Server()->Tick() - Server()->TickSpeed() * 5.0f)
+	if(!m_PveTransient && m_SnapTick && m_SnapTick < Server()->Tick() - Server()->TickSpeed() * 5.0f)
 	{
 		if(GameServer()->StoreEntity(m_ObjType, m_Type, 0, m_Pos.x, m_Pos.y))
 		{
+			m_Stored = true;
 			GameServer()->m_World.DestroyEntity(this);
 			return;
 		}
@@ -62,11 +77,7 @@ void CTeslacoil::Tick()
 
 	// destroy
 	if(m_Life <= 0)
-	{
-		GameServer()->CreateExplosion(m_Pos, CAttackSource::Building(m_DamageOwner, m_Type));
-		// GameServer()->CreateSound(m_Pos + vec2(0, -50*m_FlipY), SOUND_GRENADE_EXPLODE);
-		GameServer()->m_World.DestroyEntity(this);
-	}
+		TriggerDestroy();
 }
 
 void CTeslacoil::Fire()
@@ -76,19 +87,20 @@ void CTeslacoil::Fire()
 	vec2 TurretPos = m_Pos + vec2(0, -67 * m_FlipY);
 
 	bool Sound = false;
+	const bool IsTeamplay = GameServer()->m_pController->IsTeamplay();
+	const bool IsCoop = GameServer()->m_pController->IsCoop();
 
 	for(CCharacter *pCharacter = (CCharacter *)GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_CHARACTER);
 		pCharacter;
 		pCharacter = (CCharacter *)pCharacter->TypeNext())
 	{
-		if(pCharacter->GetTeam() == m_Team && GameServer()->m_pController->IsTeamplay())
+		if(IsTeamplay && pCharacter->GetTeam() == m_Team)
 			continue;
 
-		if((!pCharacter->IsAlive() || pCharacter->GetCID() == m_OwnerPlayer) &&
-		   !GameServer()->m_pController->IsTeamplay())
+		if(!IsTeamplay && (!pCharacter->IsAlive() || pCharacter->GetCID() == m_OwnerPlayer))
 			continue;
 
-		if(GameServer()->m_pController->IsCoop())
+		if(IsCoop)
 		{
 			if(!pCharacter->m_IsBot && m_Team >= 0)
 				continue;
@@ -100,8 +112,8 @@ void CTeslacoil::Fire()
 		if(pCharacter->Invisible())
 			continue;
 
-		int Distance = distance(pCharacter->m_Pos, TurretPos);
-		if(Distance < 700 && !GameServer()->Collision()->FastIntersectLine(pCharacter->m_Pos, TurretPos))
+		const vec2 Delta = pCharacter->m_Pos - TurretPos;
+		if(dot(Delta, Delta) < 700.0f * 700.0f && !GameServer()->Collision()->FastIntersectLine(pCharacter->m_Pos, TurretPos))
 		{
 			new CLightning(GameWorld(), TurretPos, pCharacter->m_Pos);
 			pCharacter->TakeDamage(

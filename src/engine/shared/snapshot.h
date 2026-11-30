@@ -73,8 +73,8 @@ class CSnapshotDelta
 
   public:
 	CSnapshotDelta();
-	int GetDataRate(int Index) { return m_aSnapshotDataRate[Index]; }
-	int GetDataUpdates(int Index) { return m_aSnapshotDataUpdates[Index]; }
+	int GetDataRate(int Index) { return (Index >= 0 && Index < 0xffff) ? m_aSnapshotDataRate[Index] : 0; }
+	int GetDataUpdates(int Index) { return (Index >= 0 && Index < 0xffff) ? m_aSnapshotDataUpdates[Index] : 0; }
 	void SetStaticsize(int ItemType, int Size);
 	CData *EmptyDelta();
 	int CreateDelta(class CSnapshot *pFrom, class CSnapshot *pTo, void *pData);
@@ -128,6 +128,7 @@ class CSnapshotBuilder
 
 	void *NewItem(int Type, int ID, int Size);
 
+	int NumItems() const { return m_NumItems; }
 	CSnapshotItem *GetItem(int Index);
 	int *GetItemData(int Key);
 

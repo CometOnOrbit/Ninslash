@@ -115,6 +115,7 @@ class CCommandBuffer
 		PRIMTYPE_INVALID = 0,
 		PRIMTYPE_LINES,
 		PRIMTYPE_QUADS,
+		PRIMTYPE_TRIANGLES,
 	};
 
 	enum

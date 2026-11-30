@@ -114,7 +114,7 @@ bool CBossV5::AcquireTarget(bool NeedSight, bool Face)
 	float Closest = 0.0f;
 	const float RangeX = NeedSight ? 1150.0f : 1450.0f;
 	const float RangeY = NeedSight ? 650.0f : 800.0f;
-	for(int i = 0; i < MAX_CHARACTERS; i++)
+	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		CCharacter *pCharacter = GameServer()->GetPlayerChar(i);
 		if(!pCharacter || !pCharacter->IsAlive() || pCharacter->Invisible() || pCharacter->m_IsBot)
@@ -150,7 +150,7 @@ CCharacter *CBossV5::TargetChr()
 int CBossV5::HurtPlayers(vec2 Pos, float Radius, int Dmg, float Knock, float Lift)
 {
 	int Hits = 0;
-	for(int i = 0; i < MAX_CHARACTERS; i++)
+	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		CCharacter *pChr = GameServer()->GetPlayerChar(i);
 		if(!pChr || !pChr->IsAlive() || pChr->m_IsBot)
@@ -173,7 +173,7 @@ int CBossV5::HurtSegment(vec2 From, vec2 To, float Radius, int Dmg, float Knock,
 {
 	int Hits = 0;
 	const vec2 Dir = distance(From, To) > 0.01f ? normalize(To - From) : vec2((float)m_Dir, 0.0f);
-	for(int i = 0; i < MAX_CHARACTERS; i++)
+	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		CCharacter *pChr = GameServer()->GetPlayerChar(i);
 		if(!pChr || !pChr->IsAlive() || pChr->m_IsBot)
@@ -204,8 +204,11 @@ int CBossV5::AddShot(int Kind, vec2 Pos, vec2 Vel, int Data, int Hp)
 	{
 		if(m_aShots[i].m_ID >= 0)
 			continue;
+		const int ID = Server()->SnapNewID();
+		if(ID < 0)
+			return -1;
 		CShot &s = m_aShots[i];
-		s.m_ID = Server()->SnapNewID();
+		s.m_ID = ID;
 		s.m_Kind = Kind;
 		s.m_Pos = Pos;
 		s.m_Vel = Vel;

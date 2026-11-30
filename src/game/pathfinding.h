@@ -52,29 +52,33 @@ class CWaypointPath
 
 	void Add(vec2 Pos)
 	{
-		if(m_pNext)
-			m_pNext->Add(Pos);
-		else
-		{
-			m_pNext = new CWaypointPath(Pos);
-			m_pNext->m_pParent = this;
-			m_DistanceToNext = distance(Pos, m_pNext->m_Pos);
-		}
+		CWaypointPath *pTail = this;
+		while(pTail->m_pNext)
+			pTail = pTail->m_pNext;
+		pTail->m_pNext = new CWaypointPath(Pos);
+		pTail->m_pNext->m_pParent = pTail;
+		pTail->m_DistanceToNext = distance(pTail->m_Pos, Pos);
 	}
 
 	~CWaypointPath()
 	{
-		if(m_pNext)
-			delete m_pNext;
+		CWaypointPath *pCur = m_pNext;
+		m_pNext = 0;
+		while(pCur)
+		{
+			CWaypointPath *pNext = pCur->m_pNext;
+			pCur->m_pNext = 0;
+			delete pCur;
+			pCur = pNext;
+		}
 	}
 
 	int Length(int i = 0)
 	{
-		if(m_pNext)
-			// return m_pNext->Length(i+m_DistanceToNext);
-			return m_pNext->Length(i + 1);
-		else
-			return i;
+		int Len = i;
+		for(const CWaypointPath *pCur = m_pNext; pCur; pCur = pCur->m_pNext)
+			++Len;
+		return Len;
 	}
 
 	CWaypointPath *GetVisible(class CGameContext *pGameServer, vec2 Pos);
@@ -113,7 +117,6 @@ class CWaypoint
 	{
 		m_G = GetGScore(m_pParent, TargetPos);
 		m_H = distance(m_Pos, TargetPos);
-
 		m_F = m_H + m_G;
 	}
 

@@ -12,6 +12,7 @@ class CTurret : public CBuilding
 	virtual void Tick();
 	virtual void TickPaused();
 	virtual void Snap(int SnappingClient);
+	virtual void TriggerDestroy();
 
 	class CWeapon *m_pWeapon;
 
@@ -26,6 +27,7 @@ class CTurret : public CBuilding
 	int m_OwnerPlayer;
 
 	void SetAngle(vec2 Direction);
+	void ClearWeapon();
 	int m_FlipY;
 
   private:

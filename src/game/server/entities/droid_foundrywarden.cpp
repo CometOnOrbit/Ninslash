@@ -100,7 +100,7 @@ bool CFoundryWarden::AcquireTarget(bool NeedSight)
 	int Closest = 0;
 	const float RangeX = NeedSight ? 1100.0f : 1400.0f;
 	const float RangeY = NeedSight ? 520.0f : 700.0f;
-	for(int i = 0; i < MAX_CHARACTERS; i++)
+	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		CCharacter *pCharacter = GameServer()->GetPlayerChar(i);
 		if(!pCharacter || !pCharacter->IsAlive() || pCharacter->Invisible() || pCharacter->m_IsBot)
@@ -126,13 +126,16 @@ bool CFoundryWarden::AcquireTarget(bool NeedSight)
 
 void CFoundryWarden::HurtPlayers(vec2 Pos, float Radius, int Dmg, float Knock, bool Front, float Slow)
 {
-	CCharacter *apEnts[MAX_CHARACTERS];
-	int Num = GameServer()->m_World.FindEntities(
-		Pos, Radius, (CEntity **)apEnts, MAX_CHARACTERS, CGameWorld::ENTTYPE_CHARACTER);
-	for(int i = 0; i < Num; i++)
+	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
-		CCharacter *pChr = apEnts[i];
+		CCharacter *pChr = GameServer()->GetPlayerChar(i);
 		if(!pChr || !pChr->IsAlive() || pChr->m_IsBot)
+			continue;
+		const float Range = Radius + pChr->m_ProximityRadius;
+		const float RangeSq = Range * Range;
+		const vec2 BodyDelta = pChr->m_Pos - Pos;
+		const vec2 HeadDelta = pChr->m_Pos + vec2(0, -27) - Pos;
+		if(Radius > 0.0f && dot(BodyDelta, BodyDelta) >= RangeSq && dot(HeadDelta, HeadDelta) >= RangeSq)
 			continue;
 		if(Front && m_Dir > 0 && pChr->m_Pos.x < m_Pos.x)
 			continue;
@@ -158,7 +161,10 @@ void CFoundryWarden::FireRocket(float Side)
 			Slot = i;
 	if(Slot < 0)
 		return;
-	m_aRocketID[Slot] = Server()->SnapNewID();
+	const int ID = Server()->SnapNewID();
+	if(ID < 0)
+		return;
+	m_aRocketID[Slot] = ID;
 	m_aRocketPos[Slot] = m_Pos + vec2(Side * 60.0f, -185.0f);
 	m_aRocketVel[Slot] = vec2(Side * 3.0f + frandom() * 2.0f - 1.0f, -12.0f);
 	m_aRocketLife[Slot] = 0;

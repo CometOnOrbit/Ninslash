@@ -3,17 +3,9 @@
 #include "sha256.h"
 
 #include <base/system.h>
+#include <ctype.h>
 
-namespace
-{
-bool Error(char *pError, int ErrorSize, const char *pText)
-{
-	if(pError && ErrorSize > 0)
-		str_copy(pError, pText, ErrorSize);
-	return false;
-}
-
-bool Declared(const CContentManifest &Manifest, const char *pPath)
+bool ContentPackageIsDeclaredFile(const CContentManifest &Manifest, const char *pPath)
 {
 	for(int i = 0; i < Manifest.m_FileCount; i++)
 		if(str_comp(Manifest.m_aFiles[i].m_aPath, pPath) == 0)
@@ -21,8 +13,10 @@ bool Declared(const CContentManifest &Manifest, const char *pPath)
 	return false;
 }
 
-bool CopyFile(const char *pSource, const char *pDestination)
+bool ContentPackageCopyFile(const char *pSource, const char *pDestination)
 {
+	if(!pSource || !pDestination || fs_is_symlink(pSource))
+		return false;
 	IOHANDLE Source = io_open(pSource, IOFLAG_READ);
 	if(!Source)
 		return false;
@@ -50,19 +44,36 @@ bool CopyFile(const char *pSource, const char *pDestination)
 	return Result;
 }
 
-bool MakeParents(char *pPath)
+bool ContentPackageMakeParents(char *pPath)
 {
-	for(char *p = pPath + 1; *p; p++)
+	if(!pPath || !pPath[0])
+		return false;
+	char *pStart = pPath + 1;
+	// Skip Windows drive-letter prefix (e.g. "C:/" or "C:\") where fs_makedir("C:") fails.
+	if(isalpha((unsigned char)pPath[0]) && pPath[1] == ':' && (pPath[2] == '/' || pPath[2] == '\\'))
+		pStart = pPath + 3;
+
+	for(char *p = pStart; *p; p++)
 	{
-		if(*p != '/')
+		if(*p != '/' && *p != '\\')
 			continue;
+		const char Sep = *p;
 		*p = 0;
 		const bool Result = fs_makedir(pPath) == 0;
-		*p = '/';
+		*p = Sep;
 		if(!Result)
 			return false;
 	}
 	return true;
+}
+
+namespace
+{
+bool Error(char *pError, int ErrorSize, const char *pText)
+{
+	if(pError && ErrorSize > 0)
+		str_copy(pError, pText, ErrorSize);
+	return false;
 }
 
 struct CRemoveState
@@ -91,9 +102,12 @@ int RemoveCallback(const char *pName, int IsDir, int DirType, void *pUser)
 	}
 	return 0;
 }
+} // namespace
 
-bool RemoveTree(const char *pRoot)
+bool ContentPackageRemoveTree(const char *pRoot)
 {
+	if(!pRoot || !pRoot[0])
+		return false;
 	if(!fs_is_dir(pRoot))
 		return fs_is_symlink(pRoot) ? fs_remove(pRoot) == 0 : true;
 	CRemoveState State;
@@ -102,6 +116,9 @@ bool RemoveTree(const char *pRoot)
 	fs_listdir(pRoot, RemoveCallback, 0, &State);
 	return State.m_Ok && fs_removedir(pRoot) == 0;
 }
+
+namespace
+{
 
 struct CScanState
 {
@@ -140,7 +157,7 @@ int ScanCallback(const char *pName, int IsDir, int DirType, void *pUser)
 		fs_listdir(aFull, ScanCallback, 0, &Child);
 		pState->m_Valid = Child.m_Valid;
 	}
-	else if(str_comp(aRelative, "ninslash_content.json") != 0 && !Declared(*pState->m_pManifest, aRelative))
+	else if(str_comp(aRelative, "ninslash_content.json") != 0 && !ContentPackageIsDeclaredFile(*pState->m_pManifest, aRelative))
 		pState->m_Valid = Error(pState->m_pError, pState->m_ErrorSize, "undeclared file in content package");
 	return pState->m_Valid ? 0 : 1;
 }
@@ -365,44 +382,44 @@ bool ContentPackageStage(const char *pSourceRoot,
 			   Manifest.m_aContentHash);
 	str_format(aTarget, sizeof(aTarget), "%s/%s", pWorkshopRoot, pExpectedPublishedFileID);
 	str_format(aBackup, sizeof(aBackup), "%s/.%s.backup", pWorkshopRoot, pExpectedPublishedFileID);
-	RemoveTree(aTemporary);
+	ContentPackageRemoveTree(aTemporary);
 	if(fs_makedir(aTemporary) != 0)
 		return Error(pError, ErrorSize, "unable to create Workshop staging directory");
 
 	char aSource[1800], aDestination[1800];
 	str_format(aSource, sizeof(aSource), "%s/ninslash_content.json", pSourceRoot);
 	str_format(aDestination, sizeof(aDestination), "%s/ninslash_content.json", aTemporary);
-	bool Copied = CopyFile(aSource, aDestination);
+	bool Copied = ContentPackageCopyFile(aSource, aDestination);
 	for(int i = 0; Copied && i < Manifest.m_FileCount; i++)
 	{
 		str_format(aSource, sizeof(aSource), "%s/%s", pSourceRoot, Manifest.m_aFiles[i].m_aPath);
 		str_format(aDestination, sizeof(aDestination), "%s/%s", aTemporary, Manifest.m_aFiles[i].m_aPath);
-		Copied = MakeParents(aDestination) && CopyFile(aSource, aDestination);
+		Copied = ContentPackageMakeParents(aDestination) && ContentPackageCopyFile(aSource, aDestination);
 	}
 	CContentManifest StagedManifest;
 	if(!Copied || !ContentPackageValidate(
 					  aTemporary, pExpectedPublishedFileID, pExpectedProtocol, &StagedManifest, pError, ErrorSize))
 	{
-		RemoveTree(aTemporary);
+		ContentPackageRemoveTree(aTemporary);
 		return Copied ? false : Error(pError, ErrorSize, "failed to copy Workshop package into staging");
 	}
 
-	RemoveTree(aBackup);
+	ContentPackageRemoveTree(aBackup);
 	const bool HadTarget = fs_is_dir(aTarget) || fs_is_symlink(aTarget);
 	if(HadTarget && fs_rename(aTarget, aBackup) != 0)
 	{
-		RemoveTree(aTemporary);
+		ContentPackageRemoveTree(aTemporary);
 		return Error(pError, ErrorSize, "unable to replace installed Workshop package");
 	}
 	if(fs_rename(aTemporary, aTarget) != 0)
 	{
 		if(HadTarget)
 			fs_rename(aBackup, aTarget);
-		RemoveTree(aTemporary);
+		ContentPackageRemoveTree(aTemporary);
 		return Error(pError, ErrorSize, "unable to activate staged Workshop package");
 	}
 	if(HadTarget)
-		RemoveTree(aBackup);
+		ContentPackageRemoveTree(aBackup);
 	if(pManifest)
 		*pManifest = StagedManifest;
 	if(pStagedRoot && StagedRootSize > 0)

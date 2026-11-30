@@ -2,6 +2,7 @@
 #include <engine/shared/content_collection.h>
 #include <engine/shared/content_package.h>
 #include <base/system.h>
+#include "test_temp_dir.h"
 
 #include <assert.h>
 #include <string.h>
@@ -83,8 +84,7 @@ static void CollectionHash(const char *pWorkshop, const char *pRootID, char aHas
 int main()
 {
 	char aRoot[256], aWorkshop[300];
-	str_format(aRoot, sizeof(aRoot), "/tmp/ninslash-mod-server-%lld", (long long)time_get());
-	assert(fs_makedir(aRoot) == 0);
+	MakeTestTempDir(aRoot, sizeof(aRoot), "ninslash-mod-server");
 	str_format(aWorkshop, sizeof(aWorkshop), "%s/workshop", aRoot);
 	assert(fs_makedir(aWorkshop) == 0);
 	CreatePackage(aWorkshop, "2", "function on_event() end", 0, 0);

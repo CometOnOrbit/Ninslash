@@ -113,6 +113,8 @@ struct CWeaponEntry
 
 CWeaponEntry gs_aEntries[MAX_REGISTERED_WEAPONS];
 CWeaponEntry *gs_apById[1 << 16];
+WeaponDefinitionId gs_aOfficialStaticId[NUM_STATIC_WEAPONS];
+WeaponDefinitionId gs_aaOfficialModularId[NUM_PART1 + 1][PART2_END];
 int gs_EntryCount;
 int gs_OfficialEntryCount;
 int gs_NextCustomId = FIRST_CUSTOM_WEAPON_ID;
@@ -1012,6 +1014,7 @@ bool TopFieldKnown(lua_State *pState, int Index)
 							 "inherits",
 							 "behavior",
 							 "combat",
+							 "pvp",
 							 "visuals",
 							 "assets",
 							 "localization"};
@@ -2219,6 +2222,8 @@ void ResetOfficialRegistry()
 {
 	mem_zero(gs_aEntries, sizeof(gs_aEntries));
 	mem_zero(gs_apById, sizeof(gs_apById));
+	mem_zero(gs_aOfficialStaticId, sizeof(gs_aOfficialStaticId));
+	mem_zero(gs_aaOfficialModularId, sizeof(gs_aaOfficialModularId));
 	mem_zero(gs_aPart1NamesDefined, sizeof(gs_aPart1NamesDefined));
 	mem_zero(gs_aPart2NamesDefined, sizeof(gs_aPart2NamesDefined));
 	mem_zero(gs_aaPart1NameKeys, sizeof(gs_aaPart1NameKeys));
@@ -2311,6 +2316,14 @@ bool InitializeOfficialSource(const char *pSource, int SourceSize, char *pError,
 			CopyError(pError, ErrorSize, "official Lua profile count mismatch");
 		ResetOfficialRegistry();
 		return false;
+	}
+	for(int i = 0; i < gs_EntryCount; ++i)
+	{
+		const CWeaponDefinition &Def = gs_aEntries[i].m_Definition;
+		if(Def.m_Kind == EWeaponDefinitionKind::Static && Def.m_StaticType < NUM_STATIC_WEAPONS)
+			gs_aOfficialStaticId[Def.m_StaticType] = Def.m_Id;
+		else if(Def.m_Kind == EWeaponDefinitionKind::Modular && Def.m_Part1 <= NUM_PART1 && Def.m_Part2 < PART2_END)
+			gs_aaOfficialModularId[Def.m_Part1][Def.m_Part2] = Def.m_Id;
 	}
 	gs_OfficialEntryCount = gs_EntryCount;
 	gs_OfficialModuleCount = gs_ModuleCount;
@@ -3178,6 +3191,40 @@ bool WeaponLuaTryResolve(const CWeaponSpec &Spec, CResolvedWeaponProfile *pProfi
 		pEntry->m_aPvp[Spec.m_Level],
 		pEntry->m_aVisual[Spec.m_Level]};
 	return true;
+}
+
+bool WeaponLuaTryResolveProfiles(const CWeaponSpec &Spec,
+								 CWeaponCombatProfile *pCombat,
+								 CWeaponPvpProfile *pPvp,
+								 CWeaponVisualProfile *pVisual)
+{
+	if(Spec.m_Level > WEAPON_SPEC_MAX_LEVEL || !WeaponLuaInitialize(0, 0))
+		return false;
+	const int Value = static_cast<int>(Spec.m_DefinitionId);
+	if(Value <= 0 || Value >= (int)(sizeof(gs_apById) / sizeof(gs_apById[0])) || !gs_apById[Value])
+		return false;
+	const CWeaponEntry *pEntry = gs_apById[Value];
+	if(pCombat)
+		*pCombat = pEntry->m_aCombat[Spec.m_Level];
+	if(pPvp)
+		*pPvp = pEntry->m_aPvp[Spec.m_Level];
+	if(pVisual)
+		*pVisual = pEntry->m_aVisual[Spec.m_Level];
+	return true;
+}
+
+WeaponDefinitionId WeaponLuaStaticId(int StaticType)
+{
+	if(StaticType < 0 || StaticType >= NUM_STATIC_WEAPONS || !WeaponLuaInitialize(0, 0))
+		return WeaponDefinitionId::Invalid;
+	return gs_aOfficialStaticId[StaticType];
+}
+
+WeaponDefinitionId WeaponLuaModularId(int Part1, int Part2)
+{
+	if(Part1 <= 0 || Part1 > NUM_PART1 || Part2 <= 0 || Part2 >= PART2_END || !WeaponLuaInitialize(0, 0))
+		return WeaponDefinitionId::Invalid;
+	return gs_aaOfficialModularId[Part1][Part2];
 }
 
 bool WeaponLuaTryStableId(const char *pStableId, WeaponDefinitionId *pId)

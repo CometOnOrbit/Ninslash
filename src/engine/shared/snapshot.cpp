@@ -149,7 +149,8 @@ CSnapshotDelta::CSnapshotDelta()
 
 void CSnapshotDelta::SetStaticsize(int ItemType, int Size)
 {
-	m_aItemSizes[ItemType] = Size;
+	if(ItemType >= 0 && ItemType < (int)(sizeof(m_aItemSizes) / sizeof(m_aItemSizes[0])))
+		m_aItemSizes[ItemType] = Size;
 }
 
 CSnapshotDelta::CData *CSnapshotDelta::EmptyDelta()
@@ -287,6 +288,9 @@ int CSnapshotDelta::UnpackDelta(CSnapshot *pFrom, CSnapshot *pTo, void *pSrcData
 	int FromIndex;
 	int *pNewData;
 
+	if(DataSize < (int)(sizeof(CData) - sizeof(int)) || pDelta->m_NumDeletedItems < 0 || pDelta->m_NumUpdateItems < 0)
+		return -1;
+
 	Builder.Init();
 
 	// unpack deleted stuff
@@ -295,10 +299,15 @@ int CSnapshotDelta::UnpackDelta(CSnapshot *pFrom, CSnapshot *pTo, void *pSrcData
 	if(pData > pEnd)
 		return -1;
 
+	CItemList FromHash[HASHLIST_SIZE];
+	GenerateHash(FromHash, pFrom);
+
+	int aBuilderItemOffsets[1024];
+	const int NumFromItems = pFrom->NumItems();
+
 	// copy all non deleted stuff
-	for(int i = 0; i < pFrom->NumItems(); i++)
+	for(int i = 0; i < NumFromItems; i++)
 	{
-		// dbg_assert(0, "fail!");
 		pFromItem = pFrom->GetItem(i);
 		ItemSize = pFrom->GetItemSize(i);
 		Keep = 1;
@@ -313,9 +322,15 @@ int CSnapshotDelta::UnpackDelta(CSnapshot *pFrom, CSnapshot *pTo, void *pSrcData
 
 		if(Keep)
 		{
-			// keep it
-			mem_copy(Builder.NewItem(pFromItem->Type(), pFromItem->ID(), ItemSize), pFromItem->Data(), ItemSize);
+			void *pCopied = Builder.NewItem(pFromItem->Type(), pFromItem->ID(), ItemSize);
+			if(!pCopied)
+				return -4;
+			mem_copy(pCopied, pFromItem->Data(), ItemSize);
+			if(i < 1024)
+				aBuilderItemOffsets[i] = Builder.NumItems() - 1;
 		}
+		else if(i < 1024)
+			aBuilderItemOffsets[i] = -1;
 	}
 
 	// unpack updated stuff
@@ -326,12 +341,17 @@ int CSnapshotDelta::UnpackDelta(CSnapshot *pFrom, CSnapshot *pTo, void *pSrcData
 
 		Type = *pData++;
 		ID = *pData++;
-		if(m_aItemSizes[Type])
+		if(Type < 0 || Type >= 0xffff || ID < 0 || ID > 0xffff)
+			return -3;
+
+		if(Type < (int)(sizeof(m_aItemSizes) / sizeof(m_aItemSizes[0])) && m_aItemSizes[Type])
 			ItemSize = m_aItemSizes[Type];
 		else
 		{
 			if(pData + 1 > pEnd)
 				return -2;
+			if(*pData < 0 || *pData > CSnapshot::MAX_SIZE / 4)
+				return -3;
 			ItemSize = (*pData++) * 4;
 		}
 		m_SnapshotCurrent = Type;
@@ -341,14 +361,21 @@ int CSnapshotDelta::UnpackDelta(CSnapshot *pFrom, CSnapshot *pTo, void *pSrcData
 
 		Key = (Type << 16) | ID;
 
+		FromIndex = GetItemIndexHashed(Key, FromHash);
+		if(FromIndex == -1)
+			FromIndex = pFrom->GetItemIndex(Key);
+
 		// create the item if needed
-		pNewData = Builder.GetItemData(Key);
+		pNewData = 0;
+		if(FromIndex >= 0 && FromIndex < 1024 && aBuilderItemOffsets[FromIndex] >= 0)
+			pNewData = (int *)Builder.GetItem(aBuilderItemOffsets[FromIndex])->Data();
+		else
+			pNewData = Builder.GetItemData(Key);
 		if(!pNewData)
 			pNewData = (int *)Builder.NewItem(Key >> 16, Key & 0xffff, ItemSize);
+		if(!pNewData)
+			return -4;
 
-		// if(range_check(pEnd, pNewData, ItemSize)) return -4;
-
-		FromIndex = pFrom->GetItemIndex(Key);
 		if(FromIndex != -1)
 		{
 			// we got an update so we need pTo apply the diff

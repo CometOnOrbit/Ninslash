@@ -19,6 +19,12 @@ void WeaponLuaCommitCustomReload();
 void WeaponLuaRollbackCustomReload();
 bool WeaponLuaTryGetDefinition(WeaponDefinitionId Id, CWeaponDefinition *pDefinition);
 bool WeaponLuaTryResolve(const CWeaponSpec &Spec, CResolvedWeaponProfile *pProfile);
+bool WeaponLuaTryResolveProfiles(const CWeaponSpec &Spec,
+								 CWeaponCombatProfile *pCombat,
+								 CWeaponPvpProfile *pPvp,
+								 CWeaponVisualProfile *pVisual);
+WeaponDefinitionId WeaponLuaStaticId(int StaticType);
+WeaponDefinitionId WeaponLuaModularId(int Part1, int Part2);
 bool WeaponLuaTryStableId(const char *pStableId, WeaponDefinitionId *pId);
 const char *WeaponLuaStableId(WeaponDefinitionId Id);
 bool WeaponLuaTryAttack(EAttackSourceKind Kind, int Type, CWeaponCombatProfile *pCombat, CWeaponVisualProfile *pVisual);

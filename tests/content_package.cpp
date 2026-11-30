@@ -1,5 +1,6 @@
 #include <engine/shared/content_package.h>
 #include <base/system.h>
+#include "test_temp_dir.h"
 
 #include <assert.h>
 #include <string.h>
@@ -18,8 +19,7 @@ static void WriteFile(const char *pPath, const char *pData)
 int main()
 {
 	char aRoot[256];
-	str_format(aRoot, sizeof(aRoot), "/tmp/ninslash-mod-package-%lld", (long long)time_get());
-	assert(fs_makedir(aRoot) == 0);
+	MakeTestTempDir(aRoot, sizeof(aRoot), "ninslash-mod-package");
 	char aMaps[300], aScripts[300], aManifestPath[300], aMapPath[300], aScriptPath[300], aExtraPath[300];
 	str_format(aMaps, sizeof(aMaps), "%s/maps", aRoot);
 	str_format(aScripts, sizeof(aScripts), "%s/rules", aRoot);
@@ -57,7 +57,7 @@ int main()
 	// Stage outside aRoot: ContentPackageValidate(aRoot) scans recursively and
 	// would otherwise hit the staged copy as undeclared files (or mask the
 	// symlink error below).
-	str_format(aWorkshop, sizeof(aWorkshop), "/tmp/ninslash-workshop-%lld", (long long)time_get());
+	MakeTestTempDir(aWorkshop, sizeof(aWorkshop), "ninslash-workshop", false);
 	assert(ContentPackageStage(
 		aRoot, aWorkshop, "42", "test", &Manifest, aStaged, sizeof(aStaged), aError, sizeof(aError)));
 	assert(str_length(aStaged) >= 3 && str_comp(aStaged + str_length(aStaged) - 3, "/42") == 0);
@@ -75,8 +75,7 @@ int main()
 	char aMapDirectory[300];
 	char aMapFile[340];
 	char aMapManifestPath[340];
-	str_format(aMapSource, sizeof(aMapSource), "/tmp/ninslash-map-package-%lld", (long long)time_get());
-	assert(fs_makedir(aMapSource) == 0);
+	MakeTestTempDir(aMapSource, sizeof(aMapSource), "ninslash-map-package");
 	str_format(aMapDirectory, sizeof(aMapDirectory), "%s/maps", aMapSource);
 	assert(fs_makedir(aMapDirectory) == 0);
 	str_format(aMapFile, sizeof(aMapFile), "%s/maps/friendly.map", aMapSource);

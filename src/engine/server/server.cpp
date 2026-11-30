@@ -636,31 +636,29 @@ int CServer::LoadGameVote(const char *pFilename, const char *pFoldername, int St
 	while(char *pLine = LineReader.Get())
 	{
 		// skip blank/empty lines as well as comments
-		if(str_length(pLine) > 0 && pLine[0] != '#' && pLine[0] != '\n' && pLine[0] != '\r' && pLine[0] != '\t' &&
+		if(pLine[0] != 0 && pLine[0] != '#' && pLine[0] != '\n' && pLine[0] != '\r' && pLine[0] != '\t' &&
 		   pLine[0] != '\v' && pLine[0] != ' ')
 		{
-			if(!str_comp_num(pLine, "name:", 5))
-				sscanf(pLine, "name: %[^\t\n]", GameVote.m_aName);
-			if(!str_comp_num(pLine, "description:", 12))
-				sscanf(pLine, "description: %[^\t\n]", GameVote.m_aDescription);
-			if(!str_comp_num(pLine, "config:", 7))
-				sscanf(pLine, "config: %31s", GameVote.m_aConfig);
-			if(!str_comp_num(pLine, "image:", 6))
-				sscanf(pLine, "image: %31s", GameVote.m_aImage);
-
-			else if(!str_comp_num(pLine, "gametype:", 9))
-			{
-				// Value may contain spaces ("Capture the flag"), so parse
-				// the remainder of the line instead of using %s.
-				const char *pValue = pLine + 9;
-				while(*pValue == ' ' || *pValue == '	')
+			auto CopyTrimmedValue = [](const char *pValue, char *pDst, int DstSize) {
+				while(*pValue == ' ' || *pValue == '\t')
 					pValue++;
-				str_copy(GameVote.m_aGameType, pValue, sizeof(GameVote.m_aGameType));
-				int Len = str_length(GameVote.m_aGameType);
-				while(Len > 0 && (GameVote.m_aGameType[Len - 1] == ' ' || GameVote.m_aGameType[Len - 1] == '	' ||
-								  GameVote.m_aGameType[Len - 1] == '\r' || GameVote.m_aGameType[Len - 1] == '\n'))
-					GameVote.m_aGameType[--Len] = 0;
-			}
+				str_copy(pDst, pValue, DstSize);
+				int Len = str_length(pDst);
+				while(Len > 0 && (pDst[Len - 1] == ' ' || pDst[Len - 1] == '\t' || pDst[Len - 1] == '\r' ||
+								  pDst[Len - 1] == '\n'))
+					pDst[--Len] = 0;
+			};
+
+			if(!str_comp_num(pLine, "name:", 5))
+				CopyTrimmedValue(pLine + 5, GameVote.m_aName, sizeof(GameVote.m_aName));
+			else if(!str_comp_num(pLine, "description:", 12))
+				CopyTrimmedValue(pLine + 12, GameVote.m_aDescription, sizeof(GameVote.m_aDescription));
+			else if(!str_comp_num(pLine, "config:", 7))
+				sscanf(pLine, "config: %31s", GameVote.m_aConfig);
+			else if(!str_comp_num(pLine, "image:", 6))
+				sscanf(pLine, "image: %31s", GameVote.m_aImage);
+			else if(!str_comp_num(pLine, "gametype:", 9))
+				CopyTrimmedValue(pLine + 9, GameVote.m_aGameType, sizeof(GameVote.m_aGameType));
 			else if(!str_comp_num(pLine, "min-players:", 12))
 				sscanf(pLine, "min-players: %d", &GameVote.m_MinPlayers);
 			else if(!str_comp_num(pLine, "max-players:", 12))
@@ -838,15 +836,18 @@ void CServer::GetAISkin(CAISkin *pAISkin, bool PVP, int Level, int WaveGroup)
 {
 	if(!PVP)
 	{
-		int i = rand() % (m_AISkinPVECount);
-		int r = i;
-		int j = 0;
-		// int l = 0;
-
-		while(j++ < 20)
+		if(m_AISkinPVECount <= 0)
 		{
-			i = rand() % (m_AISkinPVECount);
+			*pAISkin = CAISkin();
+			return;
+		}
 
+		int i = rand() % m_AISkinPVECount;
+		const int Fallback = i;
+
+		for(int Attempt = 0; Attempt < 20; Attempt++)
+		{
+			i = rand() % m_AISkinPVECount;
 			if(m_aAISkinPVE[i].m_Level <= Level && (m_aAISkinPVE[i].m_WaveGroup == WaveGroup || !WaveGroup))
 			{
 				*pAISkin = m_aAISkinPVE[i];
@@ -854,37 +855,26 @@ void CServer::GetAISkin(CAISkin *pAISkin, bool PVP, int Level, int WaveGroup)
 			}
 		}
 
-		/*
-		while (m_aAISkinPVE[i].m_Level != Level && j++ < 10)
-		{
-			i = rand()%(m_AISkinPVECount);
-
-			if (m_aAISkinPVE[i].m_Level == Level)
-			{
-				*pAISkin = m_aAISkinPVE[i];
-				return;
-			}
-
-			if (m_aAISkinPVE[i].m_Level < Level && m_aAISkinPVE[i].m_Level > l)
-			{
-				r = i;
-				l = m_aAISkinPVE[i].m_Level;
-			}
-		}
-		*/
-
-		// if (m_aAISkinPVE[r].m_Level > Level)
 		for(i = 0; i < m_AISkinPVECount; i++)
+		{
 			if(m_aAISkinPVE[i].m_Level <= Level && (m_aAISkinPVE[i].m_WaveGroup == WaveGroup || !WaveGroup))
 			{
 				*pAISkin = m_aAISkinPVE[i];
 				return;
 			}
+		}
 
-		*pAISkin = m_aAISkinPVE[r];
+		*pAISkin = m_aAISkinPVE[Fallback];
 	}
 	else
-		*pAISkin = m_aAISkinPVP[rand() % (m_AISkinPVPCount)];
+	{
+		if(m_AISkinPVPCount <= 0)
+		{
+			*pAISkin = CAISkin();
+			return;
+		}
+		*pAISkin = m_aAISkinPVP[rand() % m_AISkinPVPCount];
+	}
 }
 
 void CServer::ResetGameVoting()

@@ -35,69 +35,6 @@ bool Fail(char *pError, int ErrorSize, const char *pText)
 	return false;
 }
 
-bool MakeParents(char *pPath)
-{
-	for(char *p = pPath + 1; *p; ++p)
-	{
-		if(*p != '/')
-			continue;
-		*p = 0;
-		const bool Ok = fs_makedir(pPath) == 0;
-		*p = '/';
-		if(!Ok)
-			return false;
-	}
-	return true;
-}
-
-struct CRemoveState
-{
-	char m_aRoot[1536];
-	bool m_Ok;
-};
-
-int RemoveCallback(const char *pName, int IsDir, int DirType, void *pUser)
-{
-	(void)DirType;
-	if(str_comp(pName, ".") == 0 || str_comp(pName, "..") == 0)
-		return 0;
-	CRemoveState *pState = static_cast<CRemoveState *>(pUser);
-	char aPath[1800];
-	str_format(aPath, sizeof(aPath), "%s/%s", pState->m_aRoot, pName);
-	if(fs_is_symlink(aPath) || !IsDir)
-		pState->m_Ok = fs_remove(aPath) == 0 && pState->m_Ok;
-	else
-	{
-		CRemoveState Child;
-		str_copy(Child.m_aRoot, aPath, sizeof(Child.m_aRoot));
-		Child.m_Ok = true;
-		fs_listdir(aPath, RemoveCallback, 0, &Child);
-		pState->m_Ok = Child.m_Ok && fs_removedir(aPath) == 0 && pState->m_Ok;
-	}
-	return 0;
-}
-
-bool RemoveTree(const char *pRoot)
-{
-	if(!pRoot || !pRoot[0])
-		return false;
-	if(!fs_is_dir(pRoot))
-		return fs_is_symlink(pRoot) ? fs_remove(pRoot) == 0 : true;
-	CRemoveState State;
-	str_copy(State.m_aRoot, pRoot, sizeof(State.m_aRoot));
-	State.m_Ok = true;
-	fs_listdir(pRoot, RemoveCallback, 0, &State);
-	return State.m_Ok && fs_removedir(pRoot) == 0;
-}
-
-bool IsDeclared(const CContentManifest &Manifest, const char *pPath)
-{
-	for(int i = 0; i < Manifest.m_FileCount; ++i)
-		if(str_comp(Manifest.m_aFiles[i].m_aPath, pPath) == 0)
-			return true;
-	return false;
-}
-
 bool ReadCurrentFile(
 	unzFile Archive, const CArchiveEntry &Entry, void *pBuffer, unsigned BufferSize, char *pError, int ErrorSize)
 {
@@ -129,7 +66,7 @@ bool ExtractCurrentFile(
 		return Fail(pError, ErrorSize, "unable to open ZIP entry");
 	char aPath[1536];
 	str_copy(aPath, pDestination, sizeof(aPath));
-	if(!MakeParents(aPath))
+	if(!ContentPackageMakeParents(aPath))
 	{
 		unzCloseCurrentFile(Archive);
 		return Fail(pError, ErrorSize, "unable to create imported package directory");
@@ -464,7 +401,7 @@ bool ContentPackageImportZip(const char *pArchivePath,
 			   pWorkshopRoot,
 			   Manifest.m_aPublishedFileID,
 			   Manifest.m_aContentHash);
-	RemoveTree(aTemporary);
+	ContentPackageRemoveTree(aTemporary);
 	if(fs_makedir(aTemporary) != 0)
 	{
 		unzClose(Archive);
@@ -475,14 +412,14 @@ bool ContentPackageImportZip(const char *pArchivePath,
 		if(pEntries[i].m_Directory)
 			continue;
 		const char *pRelative = pEntries[i].m_aPath + PrefixLength;
-		if(str_comp(pRelative, "ninslash_content.json") != 0 && !IsDeclared(Manifest, pRelative))
+		if(str_comp(pRelative, "ninslash_content.json") != 0 && !ContentPackageIsDeclaredFile(Manifest, pRelative))
 			continue;
 		char aDestination[1800];
 		str_format(aDestination, sizeof(aDestination), "%s/%s", aTemporary, pRelative);
 		if(!ExtractCurrentFile(Archive, pEntries[i], aDestination, pError, ErrorSize))
 		{
 			unzClose(Archive);
-			RemoveTree(aTemporary);
+			ContentPackageRemoveTree(aTemporary);
 			return false;
 		}
 	}
@@ -490,7 +427,7 @@ bool ContentPackageImportZip(const char *pArchivePath,
 	CContentManifest StagedManifest;
 	if(!ContentPackageValidate(aTemporary, Manifest.m_aPublishedFileID, pProtocol, &StagedManifest, pError, ErrorSize))
 	{
-		RemoveTree(aTemporary);
+		ContentPackageRemoveTree(aTemporary);
 		return false;
 	}
 
@@ -499,18 +436,18 @@ bool ContentPackageImportZip(const char *pArchivePath,
 			   "%s/.import-%s.backup",
 			   pWorkshopRoot,
 			   Manifest.m_aPublishedFileID);
-	RemoveTree(pResult->m_aBackupRoot);
+	ContentPackageRemoveTree(pResult->m_aBackupRoot);
 	const bool HadTarget = fs_is_dir(pResult->m_aTargetRoot) || fs_is_symlink(pResult->m_aTargetRoot);
 	if(HadTarget && fs_rename(pResult->m_aTargetRoot, pResult->m_aBackupRoot) != 0)
 	{
-		RemoveTree(aTemporary);
+		ContentPackageRemoveTree(aTemporary);
 		return Fail(pError, ErrorSize, "unable to back up installed content package");
 	}
 	if(fs_rename(aTemporary, pResult->m_aTargetRoot) != 0)
 	{
 		if(HadTarget)
 			fs_rename(pResult->m_aBackupRoot, pResult->m_aTargetRoot);
-		RemoveTree(aTemporary);
+		ContentPackageRemoveTree(aTemporary);
 		return Fail(pError, ErrorSize, "unable to activate imported content package");
 	}
 	pResult->m_Replaced = HadTarget;
@@ -522,7 +459,7 @@ bool ContentPackageFinalizeImport(CContentPackageImportResult *pResult, char *pE
 {
 	if(!pResult || pResult->m_Status != CONTENT_IMPORT_INSTALLED)
 		return Fail(pError, ErrorSize, "no imported content package to finalize");
-	if(pResult->m_aBackupRoot[0] && !RemoveTree(pResult->m_aBackupRoot))
+	if(pResult->m_aBackupRoot[0] && !ContentPackageRemoveTree(pResult->m_aBackupRoot))
 		return Fail(pError, ErrorSize, "unable to remove content package backup");
 	pResult->m_aBackupRoot[0] = 0;
 	return true;
@@ -532,7 +469,7 @@ bool ContentPackageRollbackImport(CContentPackageImportResult *pResult, char *pE
 {
 	if(!pResult || pResult->m_Status != CONTENT_IMPORT_INSTALLED || !pResult->m_aTargetRoot[0])
 		return Fail(pError, ErrorSize, "no imported content package to roll back");
-	if(!RemoveTree(pResult->m_aTargetRoot))
+	if(!ContentPackageRemoveTree(pResult->m_aTargetRoot))
 		return Fail(pError, ErrorSize, "unable to remove failed imported content package");
 	if(pResult->m_Replaced && fs_rename(pResult->m_aBackupRoot, pResult->m_aTargetRoot) != 0)
 		return Fail(pError, ErrorSize, "unable to restore previous content package");

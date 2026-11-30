@@ -3469,6 +3469,13 @@ void CMenus::RenderLanguageSelection(CUIRect MainView)
 			g_Config.m_ClLanguagefile, s_Languages[s_SelectedLanguage].m_FileName, sizeof(g_Config.m_ClLanguagefile));
 		g_Config.m_ClLanguagecode = s_Languages[s_SelectedLanguage].m_CountryCode;
 		g_Localization.Load(s_Languages[s_SelectedLanguage].m_FileName, Storage(), Console());
+
+		const char *pLanguageFont = "Source Han Sans";
+		if(str_find(g_Config.m_ClLanguagefile, "traditional_chinese"))
+			pLanguageFont = "Source Han Sans HC";
+		else if(str_find(g_Config.m_ClLanguagefile, "chinese"))
+			pLanguageFont = "Source Han Sans SC";
+		TextRender()->SetCallbackFont(pLanguageFont);
 	}
 }
 

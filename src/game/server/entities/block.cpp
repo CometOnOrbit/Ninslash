@@ -39,11 +39,10 @@ void CBlock::SurvivalReset()
 	Sync();
 }
 
-void CBlock::Destroy()
+void CBlock::MarkForDestroy()
 {
-	// GameServer()->Collision()->SetBlock(ivec2(m_Pos.x, m_Pos.y), false);
-	GameServer()->m_World.DestroyEntity(this);
 	m_Life = 0;
+	GameServer()->m_World.DestroyEntity(this);
 }
 
 void CBlock::Sync()
@@ -60,7 +59,7 @@ void CBlock::Tick()
 	if(m_DestroyTick && m_DestroyTick < Server()->Tick())
 	{
 		m_DestroyTick = 0;
-		Destroy();
+		MarkForDestroy();
 		return;
 	}
 

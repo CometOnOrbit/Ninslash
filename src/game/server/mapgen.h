@@ -22,6 +22,7 @@ class CMapGen
 	void ExpandEscapeTowerCanvas();
 	void ExpandExtractMazeCanvas();
 	void FitTutorialCanvas();
+	void ResizeTileLayers(int NewW, int NewH, const char *pLabel);
 
 	void WriteLayers(class CGenLayer *pTiles);
 	void WriteBackground(class CGenLayer *pTiles);
@@ -52,6 +53,7 @@ class CMapGen
 	void GenerateHearts(class CGenLayer *pTiles);
 	void GenerateAmmo(class CGenLayer *pTiles);
 	void GenerateArmor(class CGenLayer *pTiles);
+	void GenerateClusterPickup(class CGenLayer *pTiles, int Entity);
 	void GenerateAcid(class CGenLayer *pTiles);
 
 	void GenerateConveyorBelt(class CGenLayer *pTiles);

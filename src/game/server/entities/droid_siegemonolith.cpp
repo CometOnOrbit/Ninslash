@@ -380,7 +380,7 @@ void CSiegeMonolith::TickAct(int Elapsed)
 		if(!m_Falling)
 		{
 			m_Falling = true;
-			for(int c = 0; c < MAX_CHARACTERS; c++)
+			for(int c = 0; c < MAX_CLIENTS; c++)
 				m_aHitCooldown[c] = 0;
 			GameServer()->CreateSound(m_Pos, SOUND_DASH);
 		}

@@ -941,19 +941,9 @@ void CPveDirector::OnClientDrop(int ClientID)
 {
 	if(ClientID >= 0 && ClientID < MAX_CLIENTS)
 	{
-		// Status effects keep non-owning entity pointers so they can apply their
-		// periodic damage. Bots are removed immediately after OnClientDrop; clear
-		// every reference while their character is still alive as a C++ object.
-		// Otherwise an environmental kill (which has no eligible player source)
-		// can leave a status pointing at freed character memory for the next tick.
 		CCharacter *pCharacter = m_pGameServer->GetPlayerChar(ClientID);
 		if(pCharacter)
-		{
-			ClearTargetStatus(pCharacter);
-			for(int i = 0; i < MAX_CLIENTS; i++)
-				if(m_aPlayers[i].m_pDroneTarget == pCharacter)
-					m_aPlayers[i].m_pDroneTarget = 0;
-		}
+			OnEntityRemoved(pCharacter);
 		SendBuildState(ClientID, true);
 		DestroyDrone(ClientID);
 		m_aPlayers[ClientID].m_Connected = false;
@@ -1425,13 +1415,11 @@ void CPveDirector::OnEnemyKilled(const CAttackSource &Source, vec2 Pos, CEntity 
 	CWeaponCatalog::TryResolveAttack(Source, &Combat, &Visual);
 	const int Specialization = Source.m_Kind == EAttackSourceKind::PlayerWeapon ? WeaponSpecialization(Source.m_Weapon)
 																				: PVE_SPECIALIZATION_NONE;
-	if(m_ApplyingSecondaryEffect)
+	if(m_ApplyingSecondaryEffect || !Enabled() || !IsEligiblePlayer(ClientID))
 	{
-		ClearTargetStatus(pTarget);
+		OnEntityRemoved(pTarget);
 		return;
 	}
-	if(!Enabled() || !IsEligiblePlayer(ClientID))
-		return;
 	CPlayerRun &Run = m_aPlayers[ClientID];
 	CTargetStatus *pKilledStatus = TargetStatus(pTarget, false);
 	if(pKilledStatus && pKilledStatus->m_BleedStacks > 0 && Run.m_aStacks[PVE_CARD_BLOOD_TEMPER])
@@ -1497,7 +1485,7 @@ void CPveDirector::OnEnemyKilled(const CAttackSource &Source, vec2 Pos, CEntity 
 	}
 	if(Combat.m_ExplosiveProjectile && Run.m_aStacks[PVE_CARD_CHAIN_REACTION] && frandom() < 0.25f)
 		m_pGameServer->CreateExplosion(Pos, Source);
-	ClearTargetStatus(pTarget);
+	OnEntityRemoved(pTarget);
 }
 
 void CPveDirector::OnDroidKilled(CDroid *pDroid, const CAttackSource &Source)
@@ -1510,8 +1498,7 @@ void CPveDirector::OnDroidKilled(CDroid *pDroid, const CAttackSource &Source)
 		if(pExtract)
 			pExtract->OnDroidKilled(pDroid);
 	}
-	OnEnemyKilled(Source, pDroid->m_Pos + pDroid->m_Center);
-	ClearTargetStatus(pDroid);
+	OnEnemyKilled(Source, pDroid->m_Pos + pDroid->m_Center, pDroid);
 	if(pDroid == m_pEliteContractBoss)
 		OnBossKilled(true);
 	for(int i = 0; i < m_NumEliteContractGuards; i++)
@@ -1741,7 +1728,7 @@ int CPveDirector::DroneModule(int ClientID) const
 
 CPveDirector::CTargetStatus *CPveDirector::TargetStatus(CEntity *pTarget, bool Create)
 {
-	if(!pTarget)
+	if(!pTarget || (!Create && m_TargetStatusCount <= 0))
 		return 0;
 	CTargetStatus *pFree = 0;
 	for(int i = 0; i < (int)(sizeof(m_aTargetStatus) / sizeof(m_aTargetStatus[0])); i++)
@@ -1770,6 +1757,21 @@ void CPveDirector::ClearTargetStatus(CEntity *pTarget)
 		m_TargetStatusCount = max(0, m_TargetStatusCount - 1);
 		m_TargetSummaryTick = -1;
 	}
+}
+
+void CPveDirector::OnEntityRemoved(CEntity *pEntity)
+{
+	if(!pEntity)
+		return;
+	ClearTargetStatus(pEntity);
+	for(int i = 0; i < MAX_CLIENTS; i++)
+		if(m_aPlayers[i].m_pDroneTarget == pEntity)
+			m_aPlayers[i].m_pDroneTarget = 0;
+	if(m_pEliteContractBoss == pEntity)
+		m_pEliteContractBoss = 0;
+	for(int i = 0; i < m_NumEliteContractGuards; i++)
+		if(m_apEliteContractGuards[i] == pEntity)
+			m_apEliteContractGuards[i] = 0;
 }
 
 void CPveDirector::ApplyVulnerable(CEntity *pTarget, int Percent, int Seconds)

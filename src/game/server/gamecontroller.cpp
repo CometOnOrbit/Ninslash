@@ -1203,6 +1203,33 @@ void IGameController::ChangeMap(const char *pToMap)
 	EndRound();
 }
 
+static bool SelectNextRotatedMap(IServer *pServer, char *pNextMap, int NextMapSize)
+{
+	const int NumMaps = pServer->m_aMapLists.size();
+	if(NumMaps <= 0)
+		return false;
+
+	pNextMap[0] = 0;
+	if(g_Config.m_SvRandomMaps == 1)
+		str_copy(pNextMap, pServer->m_aMapLists[irandom(NumMaps)].c_str(), NextMapSize);
+	else
+	{
+		for(int i = 0; i < NumMaps; i++)
+		{
+			if(str_comp(pServer->m_aMapInUse, pServer->m_aMapLists[i].c_str()) == 0)
+			{
+				const int NextIdx = (i + 1 < NumMaps) ? (i + 1) : 0;
+				str_copy(pNextMap, pServer->m_aMapLists[NextIdx].c_str(), NextMapSize);
+				break;
+			}
+		}
+	}
+
+	if(pNextMap[0] == 0)
+		str_copy(pNextMap, pServer->m_aMapLists[0].c_str(), NextMapSize);
+	return true;
+}
+
 void IGameController::CycleMap()
 {
 	if(!Server()->m_aMapLists.size())
@@ -1216,26 +1243,8 @@ void IGameController::CycleMap()
 	}
 
 	char aNextMap[64];
-
-	if(g_Config.m_SvRandomMaps == 1)
-		str_copy(aNextMap, Server()->m_aMapLists[irandom((int)Server()->m_aMapLists.size())].c_str(), sizeof(aNextMap));
-	else
-	{
-		for(int i = 0; i < Server()->m_aMapLists.size(); i++)
-		{
-			if(str_comp(Server()->m_aMapInUse, Server()->m_aMapLists[i].c_str()) == 0)
-			{
-				if((i + 1) == Server()->m_aMapLists.size())
-					str_copy(aNextMap, Server()->m_aMapLists[0].c_str(), sizeof(aNextMap));
-				else
-					str_copy(aNextMap, Server()->m_aMapLists[i + 1].c_str(), sizeof(aNextMap));
-				break;
-			}
-		}
-	}
-
-	if(aNextMap[0] == 0)
-		str_copy(aNextMap, Server()->m_aMapLists[0].c_str(), sizeof(aNextMap));
+	if(!SelectNextRotatedMap(Server(), aNextMap, sizeof(aNextMap)))
+		return;
 
 	m_RoundCount = 0;
 
@@ -1274,26 +1283,8 @@ void IGameController::FirstMap()
 	}
 
 	char aNextMap[64];
-
-	if(g_Config.m_SvRandomMaps == 1)
-		str_copy(aNextMap, Server()->m_aMapLists[irandom((int)Server()->m_aMapLists.size())].c_str(), sizeof(aNextMap));
-	else
-	{
-		for(int i = 0; i < Server()->m_aMapLists.size(); i++)
-		{
-			if(str_comp(Server()->m_aMapInUse, Server()->m_aMapLists[i].c_str()) == 0)
-			{
-				if((i + 1) == Server()->m_aMapLists.size())
-					str_copy(aNextMap, Server()->m_aMapLists[0].c_str(), sizeof(aNextMap));
-				else
-					str_copy(aNextMap, Server()->m_aMapLists[i + 1].c_str(), sizeof(aNextMap));
-				break;
-			}
-		}
-	}
-
-	if(aNextMap[0] == 0)
-		str_copy(aNextMap, Server()->m_aMapLists[0].c_str(), sizeof(aNextMap));
+	if(!SelectNextRotatedMap(Server(), aNextMap, sizeof(aNextMap)))
+		return;
 
 	char aBufMsg[256];
 	str_format(aBufMsg, sizeof(aBufMsg), "restarting map rotating to %s", aNextMap);
@@ -1585,7 +1576,7 @@ bool IGameController::CanCharacterSpawn(int ClientID)
 		if(m_SurvivalStatus == SURVIVAL_CANJOIN)
 			return true;
 
-		if(IsCoop())
+		if(IsCoop() && ClientID >= 0 && ClientID < MAX_CLIENTS)
 		{
 			CPlayer *pPlayer = GameServer()->m_apPlayers[ClientID];
 
@@ -1753,41 +1744,20 @@ void IGameController::ResetSurvivalRound()
 	m_SurvivalStartTick = Server()->Tick();
 	m_SurvivalStatus = SURVIVAL_CANJOIN;
 
-	// reset pickups
+	const int aResetTypes[] = {
+		CGameWorld::ENTTYPE_PICKUP,
+		CGameWorld::ENTTYPE_BUILDING,
+		CGameWorld::ENTTYPE_BLOCK,
+		CGameWorld::ENTTYPE_WEAPON,
+	};
+	for(unsigned t = 0; t < sizeof(aResetTypes) / sizeof(aResetTypes[0]); ++t)
 	{
-		CPickup *apEnts[4000];
-		int Num =
-			GameServer()->m_World.FindEntities(vec2(0, 0), 0.0f, (CEntity **)apEnts, 4000, CGameWorld::ENTTYPE_PICKUP);
-
-		for(int i = 0; i < Num; ++i)
-			apEnts[i]->SurvivalReset();
-	}
-
-	{
-		CBuilding *apEnts[4000];
-		int Num = GameServer()->m_World.FindEntities(
-			vec2(0, 0), 0.0f, (CEntity **)apEnts, 4000, CGameWorld::ENTTYPE_BUILDING);
-
-		for(int i = 0; i < Num; ++i)
-			apEnts[i]->SurvivalReset();
-	}
-
-	{
-		CBlock *apEnts[4000];
-		int Num =
-			GameServer()->m_World.FindEntities(vec2(0, 0), 0.0f, (CEntity **)apEnts, 4000, CGameWorld::ENTTYPE_BLOCK);
-
-		for(int i = 0; i < Num; ++i)
-			apEnts[i]->SurvivalReset();
-	}
-
-	{
-		CWeapon *apEnts[4000];
-		int Num =
-			GameServer()->m_World.FindEntities(vec2(0, 0), 0.0f, (CEntity **)apEnts, 4000, CGameWorld::ENTTYPE_WEAPON);
-
-		for(int i = 0; i < Num; ++i)
-			apEnts[i]->SurvivalReset();
+		for(CEntity *pEnt = GameServer()->m_World.FindFirst(aResetTypes[t]); pEnt;)
+		{
+			CEntity *pNext = pEnt->TypeNext();
+			pEnt->SurvivalReset();
+			pEnt = pNext;
+		}
 	}
 
 	// cs round restart
@@ -1958,16 +1928,6 @@ void IGameController::Tick()
 				ResetGameVotes();
 				StartRound();
 			}
-		}
-
-		// game over.. wait for restart
-		if(false && Server()->Tick() > m_GameOverTick + Server()->TickSpeed() * (IsCoop() ? 1 : 5))
-		{
-			GameServer()->KickBots();
-			CycleMap();
-			GameServer()->SwapTeams();
-			StartRound();
-			m_RoundCount++;
 		}
 	}
 	else
@@ -2299,99 +2259,22 @@ int IGameController::GetAutoTeam(int NotThisID)
 bool IGameController::CanJoinTeam(int Team, int NotThisID)
 {
 	return true;
-
-	if(Team == TEAM_SPECTATORS ||
-	   (GameServer()->m_apPlayers[NotThisID] && GameServer()->m_apPlayers[NotThisID]->GetTeam() != TEAM_SPECTATORS))
-		return true;
-
-	int aNumplayers[2] = {0, 0};
-	for(int i = 0; i < MAX_CLIENTS; i++)
-	{
-		if(GameServer()->m_apPlayers[i] && i != NotThisID)
-		{
-			if(GameServer()->m_apPlayers[i]->GetTeam() >= TEAM_RED &&
-			   GameServer()->m_apPlayers[i]->GetTeam() <= TEAM_BLUE)
-				aNumplayers[GameServer()->m_apPlayers[i]->GetTeam()]++;
-		}
-	}
-
-	return (aNumplayers[0] + aNumplayers[1]) < Server()->MaxClients() - g_Config.m_SvSpectatorSlots;
 }
 
 bool IGameController::CheckTeamBalance()
 {
 	return true;
-
-	if(!IsTeamplay() || !g_Config.m_SvTeambalanceTime)
-		return true;
-
-	int aT[2] = {0, 0};
-	for(int i = 0; i < MAX_CLIENTS; i++)
-	{
-		CPlayer *pP = GameServer()->m_apPlayers[i];
-		if(pP && pP->GetTeam() != TEAM_SPECTATORS)
-			aT[pP->GetTeam()]++;
-	}
-
-	char aBuf[256];
-	if(absolute(aT[0] - aT[1]) >= 2)
-	{
-		str_format(aBuf, sizeof(aBuf), "Teams are NOT balanced (red=%d blue=%d)", aT[0], aT[1]);
-		GameServer()->Console()->Print(IConsole::OUTPUT_LEVEL_DEBUG, "game", aBuf);
-		if(GameServer()->m_pController->m_UnbalancedTick == -1)
-			GameServer()->m_pController->m_UnbalancedTick = Server()->Tick();
-		return false;
-	}
-	else
-	{
-		str_format(aBuf, sizeof(aBuf), "Teams are balanced (red=%d blue=%d)", aT[0], aT[1]);
-		GameServer()->Console()->Print(IConsole::OUTPUT_LEVEL_DEBUG, "game", aBuf);
-		GameServer()->m_pController->m_UnbalancedTick = -1;
-		return true;
-	}
 }
 
 bool IGameController::CanChangeTeam(CPlayer *pPlayer, int JoinTeam)
 {
-	int aT[2] = {0, 0};
-
 	if(JoinTeam == TEAM_SPECTATORS)
-	{
-		// GameServer()->SendChatTarget(pPlayer->GetCID(), "Spectator mode disabled");
 		return true;
-	}
 
 	if(IsInfection())
 		return false;
 
-	if(!IsTeamplay() || JoinTeam == TEAM_SPECTATORS || !g_Config.m_SvTeambalanceTime)
-		return true;
-
 	return true;
-
-	for(int i = 0; i < MAX_CLIENTS; i++)
-	{
-		CPlayer *pP = GameServer()->m_apPlayers[i];
-		if(pP && pP->GetTeam() != TEAM_SPECTATORS)
-			aT[pP->GetTeam()]++;
-	}
-
-	// simulate what would happen if changed team
-	aT[JoinTeam]++;
-	if(pPlayer->GetTeam() != TEAM_SPECTATORS)
-		aT[JoinTeam ^ 1]--;
-
-	// there is a player-difference of at least 2
-	if(absolute(aT[0] - aT[1]) >= 2)
-	{
-		// player wants to join team with less players
-		if((aT[0] < aT[1] && JoinTeam == TEAM_RED) || (aT[0] > aT[1] && JoinTeam == TEAM_BLUE))
-			return true;
-		else
-			return false;
-	}
-	else
-		return true;
 }
 
 void IGameController::DoWincheck()

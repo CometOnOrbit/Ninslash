@@ -688,7 +688,6 @@ void CGameClient::OnConsoleInit()
 	m_All.Add(m_pMapimages);
 	m_All.Add(m_pEffects); // doesn't render anything, just updates effects
 	m_All.Add(m_pTracers);
-	m_All.Add(m_pParticles);
 	m_All.Add(m_pBlood);
 	m_All.Add(m_pGuts);
 	m_All.Add(m_pBrains);
@@ -1613,8 +1612,7 @@ void CGameClient::ProcessEvents()
 
 			m_pSounds->PlayAt(CSounds::CHN_WORLD, SOUND_METAL_HIT, 1.0f, vec2(ev->m_X, ev->m_Y));
 		}
-
-		if(Item.m_Type == NETEVENTTYPE_VISIONBURST)
+		else if(Item.m_Type == NETEVENTTYPE_VISIONBURST)
 		{
 			const CNetEvent_VisionBurst *pEvent = (const CNetEvent_VisionBurst *)pData;
 			const vec2 Pos((float)pEvent->m_X, (float)pEvent->m_Y);
@@ -1636,18 +1634,14 @@ void CGameClient::ProcessEvents()
 					true);
 			}
 		}
-
-		if(Item.m_Type == NETEVENTTYPE_FLAMEHIT)
+		else if(Item.m_Type == NETEVENTTYPE_FLAMEHIT)
 		{
 			CNetEvent_BuildingHit *ev = (CNetEvent_BuildingHit *)pData;
 			for(int i = 0; i < 2; i++)
 				g_GameClient.m_pEffects->Flame(
 					vec2(ev->m_X, ev->m_Y), vec2(frandom() - frandom(), frandom() - frandom()), 0.7f);
-
-			// m_pSounds->PlayAt(CSounds::CHN_WORLD, SOUND_METAL_HIT, 1.0f, vec2(ev->m_X, ev->m_Y));
 		}
-
-		if(Item.m_Type == NETEVENTTYPE_HITCONFIRM)
+		else if(Item.m_Type == NETEVENTTYPE_HITCONFIRM)
 		{
 			CNetEvent_HitConfirm *pEvent = (CNetEvent_HitConfirm *)pData;
 			CAttackSource Source;
@@ -1687,8 +1681,7 @@ void CGameClient::ProcessEvents()
 				}
 			}
 		}
-
-		if(Item.m_Type == NETEVENTTYPE_DAMAGEIND)
+		else if(Item.m_Type == NETEVENTTYPE_DAMAGEIND)
 		{
 			CNetEvent_DamageInd *ev = (CNetEvent_DamageInd *)pData;
 
@@ -1720,11 +1713,11 @@ void CGameClient::ProcessEvents()
 			CAttackSource Source;
 			if(!CWeaponCatalog::TryAttackSourceFromProtocol(
 				   ev->m_SourceKind, ev->m_SourceType, ev->m_WeaponDefinitionId, ev->m_WeaponLevel, &Source))
-				break;
+				continue;
 			CWeaponCombatProfile Combat;
 			CWeaponVisualProfile Visual;
 			if(!CWeaponCatalog::TryResolveAttack(Source, &Combat, &Visual))
-				break;
+				continue;
 			g_GameClient.m_pEffects->Explosion(vec2(ev->m_X, ev->m_Y), Source);
 
 			const float d = distance(CustomStuff()->m_LocalPos, vec2(ev->m_X, ev->m_Y));
@@ -1894,6 +1887,8 @@ void CGameClient::OnNewSnapshot()
 			{
 				const CNetObj_ClientInfo *pInfo = (const CNetObj_ClientInfo *)pData;
 				int ClientID = Item.m_ID;
+				if(ClientID < 0 || ClientID >= MAX_CLIENTS)
+					continue;
 				IntsToStr(&pInfo->m_Name0, 4, m_aClients[ClientID].m_aName);
 				IntsToStr(&pInfo->m_Clan0, 3, m_aClients[ClientID].m_aClan);
 				m_aClients[ClientID].m_Country = pInfo->m_Country;
@@ -1909,9 +1904,7 @@ void CGameClient::OnNewSnapshot()
 				m_aClients[ClientID].m_ColorTopper = pInfo->m_ColorTopper;
 				m_aClients[ClientID].m_ColorSkin = pInfo->m_ColorSkin;
 				m_aClients[ClientID].m_BloodColor = pInfo->m_BloodColor;
-
 				m_aClients[ClientID].m_IsBot = pInfo->m_IsBot;
-				m_aClients[ClientID].m_BloodColor = pInfo->m_BloodColor;
 				m_aClients[ClientID].RefreshSkin();
 			}
 			else if(Item.m_Type == NETOBJTYPE_PLAYERINFO)
@@ -2113,7 +2106,8 @@ void CGameClient::OnNewSnapshot()
 			}
 			else if(Item.m_Type == NETOBJTYPE_FLAG)
 			{
-				m_Snap.m_paFlags[Item.m_ID % 2] = (const CNetObj_Flag *)pData;
+				if(Item.m_ID >= 0)
+					m_Snap.m_paFlags[Item.m_ID % 2] = (const CNetObj_Flag *)pData;
 			}
 			else if(Item.m_Type == NETOBJTYPE_DROID)
 			{

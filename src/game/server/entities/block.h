@@ -28,8 +28,9 @@ class CBlock : public CEntity
 	int m_aSnapTimer[MAX_CLIENTS];
 
 	void Sync();
-	void Destroy();
+	void MarkForDestroy();
 
+	using CEntity::TakeDamage;
 	void TakeDamage(int Damage);
 
   private:

@@ -1,13 +1,13 @@
 #include <engine/shared/content_publish.h>
 #include <engine/shared/content_package.h>
 #include <base/system.h>
+#include "test_temp_dir.h"
 #include <assert.h>
 
 int main()
 {
 	char aRoot[256], aSource[300], aPackage[300], aInvalidPackage[300], aError[256];
-	str_format(aRoot, sizeof(aRoot), "/tmp/ninslash-publish-%lld", (long long)time_get());
-	assert(fs_makedir(aRoot) == 0);
+	MakeTestTempDir(aRoot, sizeof(aRoot), "ninslash-publish");
 	str_format(aSource, sizeof(aSource), "%s/source.map", aRoot);
 	IOHANDLE File = io_open(aSource, IOFLAG_WRITE);
 	assert(File);

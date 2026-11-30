@@ -105,7 +105,11 @@ static const char *WeaponDisplayName(const CWeaponSpec &Spec, char *pBuffer, int
 	if(Definition.m_Custom)
 		return Localize(Definition.m_aNameKey[0] ? Definition.m_aNameKey : Definition.m_aStableId);
 	if(Definition.m_Kind == EWeaponDefinitionKind::Static)
-		return Localize(s_TipText[Definition.m_StaticType]);
+	{
+		if(Definition.m_StaticType < NUM_STATIC_WEAPONS)
+			return Localize(s_TipText[Definition.m_StaticType]);
+		return Localize("Unknown item");
+	}
 	str_format(pBuffer,
 			   BufferSize,
 			   "%s · %s",

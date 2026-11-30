@@ -299,16 +299,15 @@ void CLaser::DoBounce()
 		m_Energy = -1;
 	m_IgnoreScythe = -1;
 
-	if(GameServer()->Collision()->CheckBlocks(m_Pos))
-		GameServer()->DamageBlocks(m_Pos, m_Damage, 1);
-	else if(GameServer()->Collision()->CheckBlocks(m_Pos + vec2(-4, -4)))
-		GameServer()->DamageBlocks(m_Pos + vec2(-4, -4), m_Damage, 1);
-	else if(GameServer()->Collision()->CheckBlocks(m_Pos + vec2(4, -4)))
-		GameServer()->DamageBlocks(m_Pos + vec2(4, -4), m_Damage, 1);
-	else if(GameServer()->Collision()->CheckBlocks(m_Pos + vec2(-4, 4)))
-		GameServer()->DamageBlocks(m_Pos + vec2(-4, 4), m_Damage, 1);
-	else if(GameServer()->Collision()->CheckBlocks(m_Pos + vec2(4, 4)))
-		GameServer()->DamageBlocks(m_Pos + vec2(4, 4), m_Damage, 1);
+	static const vec2 s_aOffsets[5] = {vec2(0, 0), vec2(-4, -4), vec2(4, -4), vec2(-4, 4), vec2(4, 4)};
+	for(int i = 0; i < 5; ++i)
+	{
+		if(GameServer()->Collision()->CheckBlocks(m_Pos + s_aOffsets[i]))
+		{
+			GameServer()->DamageBlocks(m_Pos + s_aOffsets[i], m_Damage, 1);
+			break;
+		}
+	}
 
 	GameServer()->CreateSound(m_Pos, SOUND_LASER_BOUNCE);
 }

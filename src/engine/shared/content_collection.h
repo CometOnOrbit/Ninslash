@@ -3,6 +3,8 @@
 
 #include "content_manifest.h"
 
+#include <vector>
+
 class CContentCollection
 {
   public:
@@ -17,19 +19,18 @@ class CContentCollection
 	};
 
   private:
-	CInstalledContent m_aContent[MAX_CONTENT];
-	int m_ContentCount;
+	std::vector<CInstalledContent> m_vContent;
 	int Find(const char *pPublishedFileID) const;
 	bool Visit(int Index, int *pState, int *pOrder, int *pOrderCount, char *pError, int ErrorSize) const;
 
   public:
 	CContentCollection();
 	void Clear();
-	int Count() const { return m_ContentCount; }
+	int Count() const { return (int)m_vContent.size(); }
 	int FindIndex(const char *pPublishedFileID) const { return Find(pPublishedFileID); }
 	const CInstalledContent *Get(int Index) const
 	{
-		return Index >= 0 && Index < m_ContentCount ? &m_aContent[Index] : 0;
+		return Index >= 0 && Index < (int)m_vContent.size() ? &m_vContent[Index] : 0;
 	}
 	bool AddManifest(const CContentManifest &Manifest, const char *pRoot, char *pError, int ErrorSize);
 	bool AddValidatedPackage(

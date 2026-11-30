@@ -65,6 +65,8 @@ void *Allocate(void *, void *pPointer, size_t OldSize, size_t NewSize)
 	{
 		free(pPointer);
 		gs_MemoryUsed -= (int)OldSize;
+		if(gs_MemoryUsed < 0)
+			gs_MemoryUsed = 0;
 		return 0;
 	}
 	const long long Total = (long long)gs_MemoryUsed - (long long)OldSize + (long long)NewSize;
@@ -200,7 +202,8 @@ int LuaRandom(lua_State *pState)
 	const int High = Count > 1 ? (int)luaL_checkinteger(pState, Base + 1) : Low;
 	if(High < Low)
 		return luaL_error(pState, "weapon random interval is empty");
-	lua_pushinteger(pState, Low + (int)(Value % (uint32_t)(High - Low + 1)));
+	const uint64_t Span = (uint64_t)(int64_t)High - (uint64_t)(int64_t)Low + 1ull;
+	lua_pushinteger(pState, (lua_Integer)((int64_t)Low + (int64_t)((uint64_t)Value % Span)));
 	return 1;
 }
 

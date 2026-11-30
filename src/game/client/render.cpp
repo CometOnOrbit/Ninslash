@@ -40,7 +40,15 @@ CAnimSkeletonInfo::~CAnimSkeletonInfo()
 	m_lBones.delete_all();
 	m_lSlots.delete_all();
 
-	// TODO: free skin map
+	for(auto &SkinPair : m_lSkins)
+	{
+		for(auto &SlotPair : SkinPair.second)
+		{
+			for(auto &AttachmentPair : SlotPair.second)
+				delete AttachmentPair.second;
+		}
+	}
+	m_lSkins.clear();
 }
 
 void CAnimSkeletonInfo::UpdateBones(float Time,
@@ -471,6 +479,8 @@ bool CRenderTools::LoadAtlasFromSpine(CTextureAtlas *pAtlas, const CSpineAtlas &
 
 		Page.m_TexId = Graphics()->LoadTextureRaw(
 			Page.m_Width, Page.m_Height, Page.m_Format, Page.m_pData, CImageInfo::FORMAT_AUTO, 0);
+		mem_free(Page.m_pData);
+		Page.m_pData = 0;
 
 		int PageIndex = pAtlas->m_lPages.add(Page);
 
@@ -878,6 +888,37 @@ void CRenderTools::RenderHand(CTeeRenderInfo *pInfo, vec2 Pos)
 	Graphics()->QuadsEnd();
 }
 
+static const std::map<string, std::map<string, CAnimAttachment *>> *FindDefaultSkin(const CAnimSkeletonInfo *pSkeleton)
+{
+	auto SkinIter = pSkeleton->m_lSkins.find("default");
+	return SkinIter != pSkeleton->m_lSkins.end() ? &SkinIter->second : 0;
+}
+
+static CAnimAttachment *FindSlotAttachment(
+	const std::map<string, std::map<string, CAnimAttachment *>> *pSkin, const CAnimAttachmentSlot *pSlot)
+{
+	if(!pSkin || !pSlot)
+		return 0;
+	auto SlotIter = pSkin->find(pSlot->m_Name);
+	if(SlotIter == pSkin->end())
+		return 0;
+	auto AttachmentIter = SlotIter->second.find(pSlot->m_AttachmentSetup);
+	return AttachmentIter != SlotIter->second.end() ? AttachmentIter->second : 0;
+}
+
+static const CTextureAtlasSprite *FindAtlasSpriteAndPage(
+	const CTextureAtlas *pAtlas, const string &rName, const CTextureAtlasPage **ppPage)
+{
+	auto SpriteIter = pAtlas->m_lSprites.find(rName);
+	if(SpriteIter == pAtlas->m_lSprites.end())
+		return 0;
+	const CTextureAtlasSprite &Sprite = SpriteIter->second;
+	if(Sprite.m_PageId < 0 || Sprite.m_PageId >= pAtlas->m_lPages.size())
+		return 0;
+	*ppPage = &pAtlas->m_lPages[Sprite.m_PageId];
+	return &Sprite;
+}
+
 void CRenderTools::RenderPortrait(CTeeRenderInfo *pInfo, vec2 Pos, int EyeType)
 {
 	vec2 Position = Pos;
@@ -907,7 +948,8 @@ void CRenderTools::RenderPortrait(CTeeRenderInfo *pInfo, vec2 Pos, int EyeType)
 
 	pSkeleton->UpdateBones(Time, pAnimation, AnimData);
 
-	if(pAtlas)
+	const auto *pDefaultSkin = pAtlas ? FindDefaultSkin(pSkeleton) : 0;
+	if(pAtlas && pDefaultSkin)
 	{
 		int NumSlots = pSkeleton->m_lSlots.size();
 		for(int i = 0; i < NumSlots; i++)
@@ -915,18 +957,9 @@ void CRenderTools::RenderPortrait(CTeeRenderInfo *pInfo, vec2 Pos, int EyeType)
 			CAnimAttachmentSlot *pSlot = pSkeleton->m_lSlots[i];
 			CAnimBone *pBone = pSlot->m_pBone;
 
-			string Attachment = pSlot->m_AttachmentSetup; // default attachment
-
-			// find attachment
-			auto SlotIter = pSkeleton->m_lSkins["default"].find(pSlot->m_Name);
-			if(SlotIter == pSkeleton->m_lSkins["default"].end())
+			CAnimAttachment *pAttachmentBase = FindSlotAttachment(pDefaultSkin, pSlot);
+			if(!pAttachmentBase)
 				continue;
-
-			auto AttachmentIter = pSkeleton->m_lSkins["default"][pSlot->m_Name].find(Attachment);
-			if(AttachmentIter == pSkeleton->m_lSkins["default"][pSlot->m_Name].end())
-				continue;
-
-			CAnimAttachment *pAttachmentBase = pSkeleton->m_lSkins["default"][pSlot->m_Name][Attachment];
 
 			switch(pAttachmentBase->m_Type)
 			{
@@ -938,26 +971,19 @@ void CRenderTools::RenderPortrait(CTeeRenderInfo *pInfo, vec2 Pos, int EyeType)
 					   pAttachment->m_SpecialType != AST_HAT && pAttachment->m_SpecialType != AST_EYES)
 						continue;
 
-					CTextureAtlasSprite *pSprite = &pAtlas->m_lSprites[pAttachment->m_Name];
+					const CTextureAtlasPage *pPage = 0;
+					const CTextureAtlasSprite *pSprite = FindAtlasSpriteAndPage(pAtlas, pAttachment->m_Name, &pPage);
 					if(!pSprite)
-						continue;
-
-					CTextureAtlasPage *pPage = &pAtlas->m_lPages[pSprite->m_PageId];
-					if(!pPage)
 						continue;
 
 					mat33 AttachmentParent = CalcTransformationMatrix(
 						pAttachment->m_Position, pAttachment->m_Scale, pAttachment->m_Rotation);
 
-					vec3 p0, p1, p2, p3;
-					p0 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(-pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
-					p1 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
-					p2 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(-pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
-					p3 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
+					const mat33 FullTransform = TransformationWorld * pBone->m_Transform * AttachmentParent;
+					vec3 p0 = FullTransform * vec3(-pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p1 = FullTransform * vec3(pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p2 = FullTransform * vec3(-pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p3 = FullTransform * vec3(pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
 
 					int SubsetType = 0;
 
@@ -1164,7 +1190,8 @@ void CRenderTools::RenderSkeleton(vec2 Pos,
 	if(pDroidAnim && DroidVisual(pDroidAnim->m_Type).m_Draw == DROID_DRAW_WARDEN)
 		PlantWardenLegs(pSkeleton, pDroidAnim, Position, Scale);
 
-	if(pAtlas)
+	const auto *pDefaultSkin = pAtlas ? FindDefaultSkin(pSkeleton) : 0;
+	if(pAtlas && pDefaultSkin)
 	{
 		int NumSlots = pSkeleton->m_lSlots.size();
 		for(int i = 0; i < NumSlots; i++)
@@ -1172,18 +1199,9 @@ void CRenderTools::RenderSkeleton(vec2 Pos,
 			CAnimAttachmentSlot *pSlot = pSkeleton->m_lSlots[i];
 			CAnimBone *pBone = pSlot->m_pBone;
 
-			string Attachment = pSlot->m_AttachmentSetup; // default attachment
-
-			// find attachment
-			auto SlotIter = pSkeleton->m_lSkins["default"].find(pSlot->m_Name);
-			if(SlotIter == pSkeleton->m_lSkins["default"].end())
+			CAnimAttachment *pAttachmentBase = FindSlotAttachment(pDefaultSkin, pSlot);
+			if(!pAttachmentBase)
 				continue;
-
-			auto AttachmentIter = pSkeleton->m_lSkins["default"][pSlot->m_Name].find(Attachment);
-			if(AttachmentIter == pSkeleton->m_lSkins["default"][pSlot->m_Name].end())
-				continue;
-
-			CAnimAttachment *pAttachmentBase = pSkeleton->m_lSkins["default"][pSlot->m_Name][Attachment];
 
 			switch(pAttachmentBase->m_Type)
 			{
@@ -1191,33 +1209,26 @@ void CRenderTools::RenderSkeleton(vec2 Pos,
 				{
 					CAnimAttachmentSprite *pAttachment = (CAnimAttachmentSprite *)pAttachmentBase;
 
-					CTextureAtlasSprite *pSprite = &pAtlas->m_lSprites[pAttachment->m_Name];
+					const CTextureAtlasPage *pPage = 0;
+					const CTextureAtlasSprite *pSprite = FindAtlasSpriteAndPage(pAtlas, pAttachment->m_Name, &pPage);
 					if(!pSprite)
-						continue;
-
-					CTextureAtlasPage *pPage = &pAtlas->m_lPages[pSprite->m_PageId];
-					if(!pPage)
 						continue;
 
 					mat33 AttachmentParent = CalcTransformationMatrix(
 						pAttachment->m_Position, pAttachment->m_Scale, pAttachment->m_Rotation);
 
-					vec3 p0, p1, p2, p3;
-					p0 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(-pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
-					p1 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
-					p2 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(-pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
-					p3 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
+					const mat33 FullTransform = TransformationWorld * pBone->m_Transform * AttachmentParent;
+					vec3 p0 = FullTransform * vec3(-pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p1 = FullTransform * vec3(pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p2 = FullTransform * vec3(-pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p3 = FullTransform * vec3(pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
 
 					bool Screen = false;
+					bool ScreenShader = false;
 
 					if(strlen(pSlot->m_Name) > 3 && pSlot->m_Name[0] == '_' && pSlot->m_Name[1] == 's' &&
 					   pSlot->m_Name[2] == 'c')
 					{
-						// Graphics()->ShaderBegin(SHADER_SPAWN, 0.05f);
 						Screen = true;
 					}
 					else if(strlen(pSlot->m_Name) > 3 && pSlot->m_Name[0] == 's' && pSlot->m_Name[1] == 'c' &&
@@ -1225,6 +1236,7 @@ void CRenderTools::RenderSkeleton(vec2 Pos,
 					{
 						Graphics()->ShaderBegin(SHADER_ELECTRIC, 1.0f);
 						Screen = true;
+						ScreenShader = true;
 					}
 
 					Graphics()->TextureSet(pPage->m_TexId);
@@ -1247,13 +1259,11 @@ void CRenderTools::RenderSkeleton(vec2 Pos,
 							case 3:
 								Graphics()->SetColor(0.2f, 1.0f, 1.0f, 1);
 								break;
-							// case 4: Graphics()->SetColor(1.0f, 1.0f, 0.4f, 1); break;
 							default:
 								Graphics()->SetColor(0.5f, 0.7f, 1.0f, 1);
 								break;
 						}
 					}
-
 					else if(pAttachment->m_SpecialType == AST_TEAM)
 					{
 						if(Team == TEAM_RED)
@@ -1281,7 +1291,7 @@ void CRenderTools::RenderSkeleton(vec2 Pos,
 					Graphics()->QuadsDrawFreeform(&FreeFormItem, 1);
 					Graphics()->QuadsEnd();
 
-					if(Screen)
+					if(ScreenShader)
 						Graphics()->ShaderEnd();
 				}
 				break;
@@ -1311,6 +1321,8 @@ void CRenderTools::RenderAtlasSprite(int Atlas, const char *pName, vec2 Pos, vec
 	if(SpriteIter == pAtlas->m_lSprites.end())
 		return;
 	const CTextureAtlasSprite &Sprite = SpriteIter->second;
+	if(Sprite.m_PageId < 0 || Sprite.m_PageId >= pAtlas->m_lPages.size())
+		return;
 	const CTextureAtlasPage &Page = pAtlas->m_lPages[Sprite.m_PageId];
 	float x0 = Sprite.m_X / Page.m_Width, x1 = (Sprite.m_X + Sprite.m_Width) / Page.m_Width;
 	float y0 = Sprite.m_Y / Page.m_Height, y1 = (Sprite.m_Y + Sprite.m_Height) / Page.m_Height;
@@ -1340,6 +1352,8 @@ void CRenderTools::RenderAtlasSpriteEx(int Atlas, const char *pName, vec2 Pos, v
 	if(SpriteIter == pAtlas->m_lSprites.end())
 		return;
 	const CTextureAtlasSprite &Sprite = SpriteIter->second;
+	if(Sprite.m_PageId < 0 || Sprite.m_PageId >= pAtlas->m_lPages.size())
+		return;
 	const CTextureAtlasPage &Page = pAtlas->m_lPages[Sprite.m_PageId];
 	float x0 = Sprite.m_X / Page.m_Width, x1 = (Sprite.m_X + Sprite.m_Width) / Page.m_Width;
 	float y0 = Sprite.m_Y / Page.m_Height, y1 = (Sprite.m_Y + Sprite.m_Height) / Page.m_Height;
@@ -1408,7 +1422,6 @@ void CRenderTools::RenderWalker(vec2 Pos, int Anim, float Time, int Dir, float A
 
 	CSpineAnimation *pAnimation = 0x0;
 
-	// ugly
 	if(Anim == 0 || Anim == 3)
 	{
 		auto AnimIter = pSkeleton->m_lAnimations.find("idle");
@@ -1430,7 +1443,8 @@ void CRenderTools::RenderWalker(vec2 Pos, int Anim, float Time, int Dir, float A
 
 	pSkeleton->UpdateBones(Time, pAnimation, 0, Angle);
 
-	if(pAtlas)
+	const auto *pDefaultSkin = pAtlas ? FindDefaultSkin(pSkeleton) : 0;
+	if(pAtlas && pDefaultSkin)
 	{
 		int NumSlots = pSkeleton->m_lSlots.size();
 		for(int i = 0; i < NumSlots; i++)
@@ -1438,33 +1452,9 @@ void CRenderTools::RenderWalker(vec2 Pos, int Anim, float Time, int Dir, float A
 			CAnimAttachmentSlot *pSlot = pSkeleton->m_lSlots[i];
 			CAnimBone *pBone = pSlot->m_pBone;
 
-			string Attachment = pSlot->m_AttachmentSetup; // default attachment
-
-			// evaluate animations
-			/*
-			if(pAnimation)
-			{
-				CSpineSlotTimeline *pSlotTimeline = 0x0;
-
-				// find timelines
-				{
-					auto SlotTimelineIter = pAnimation->m_lSlotTimeline.find(pSlot->m_Name);
-					if(SlotTimelineIter != pAnimation->m_lSlotTimeline.end())
-						pSlotTimeline = &SlotTimelineIter->second;
-				}
-			}
-			*/
-
-			// find attachment
-			auto SlotIter = pSkeleton->m_lSkins["default"].find(pSlot->m_Name);
-			if(SlotIter == pSkeleton->m_lSkins["default"].end())
+			CAnimAttachment *pAttachmentBase = FindSlotAttachment(pDefaultSkin, pSlot);
+			if(!pAttachmentBase)
 				continue;
-
-			auto AttachmentIter = pSkeleton->m_lSkins["default"][pSlot->m_Name].find(Attachment);
-			if(AttachmentIter == pSkeleton->m_lSkins["default"][pSlot->m_Name].end())
-				continue;
-
-			CAnimAttachment *pAttachmentBase = pSkeleton->m_lSkins["default"][pSlot->m_Name][Attachment];
 
 			switch(pAttachmentBase->m_Type)
 			{
@@ -1472,26 +1462,19 @@ void CRenderTools::RenderWalker(vec2 Pos, int Anim, float Time, int Dir, float A
 				{
 					CAnimAttachmentSprite *pAttachment = (CAnimAttachmentSprite *)pAttachmentBase;
 
-					CTextureAtlasSprite *pSprite = &pAtlas->m_lSprites[pAttachment->m_Name];
+					const CTextureAtlasPage *pPage = 0;
+					const CTextureAtlasSprite *pSprite = FindAtlasSpriteAndPage(pAtlas, pAttachment->m_Name, &pPage);
 					if(!pSprite)
-						continue;
-
-					CTextureAtlasPage *pPage = &pAtlas->m_lPages[pSprite->m_PageId];
-					if(!pPage)
 						continue;
 
 					mat33 AttachmentParent = CalcTransformationMatrix(
 						pAttachment->m_Position, pAttachment->m_Scale, pAttachment->m_Rotation);
 
-					vec3 p0, p1, p2, p3;
-					p0 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(-pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
-					p1 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
-					p2 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(-pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
-					p3 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
+					const mat33 FullTransform = TransformationWorld * pBone->m_Transform * AttachmentParent;
+					vec3 p0 = FullTransform * vec3(-pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p1 = FullTransform * vec3(pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p2 = FullTransform * vec3(-pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p3 = FullTransform * vec3(pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
 
 					Graphics()->TextureSet(pPage->m_TexId);
 					Graphics()->QuadsBegin();
@@ -1542,7 +1525,6 @@ void CRenderTools::RenderStarDroid(
 
 	CSpineAnimation *pAnimation = 0x0;
 
-	// ugly
 	if(Anim == 0)
 	{
 		auto AnimIter = pSkeleton->m_lAnimations.find("idle");
@@ -1558,7 +1540,8 @@ void CRenderTools::RenderStarDroid(
 
 	pSkeleton->UpdateBones(Time, pAnimation, 0, Angle, pDroidAnim);
 
-	if(pAtlas)
+	const auto *pDefaultSkin = pAtlas ? FindDefaultSkin(pSkeleton) : 0;
+	if(pAtlas && pDefaultSkin)
 	{
 		int NumSlots = pSkeleton->m_lSlots.size();
 		for(int i = 0; i < NumSlots; i++)
@@ -1566,18 +1549,9 @@ void CRenderTools::RenderStarDroid(
 			CAnimAttachmentSlot *pSlot = pSkeleton->m_lSlots[i];
 			CAnimBone *pBone = pSlot->m_pBone;
 
-			string Attachment = pSlot->m_AttachmentSetup; // default attachment
-
-			// find attachment
-			auto SlotIter = pSkeleton->m_lSkins["default"].find(pSlot->m_Name);
-			if(SlotIter == pSkeleton->m_lSkins["default"].end())
+			CAnimAttachment *pAttachmentBase = FindSlotAttachment(pDefaultSkin, pSlot);
+			if(!pAttachmentBase)
 				continue;
-
-			auto AttachmentIter = pSkeleton->m_lSkins["default"][pSlot->m_Name].find(Attachment);
-			if(AttachmentIter == pSkeleton->m_lSkins["default"][pSlot->m_Name].end())
-				continue;
-
-			CAnimAttachment *pAttachmentBase = pSkeleton->m_lSkins["default"][pSlot->m_Name][Attachment];
 
 			switch(pAttachmentBase->m_Type)
 			{
@@ -1585,26 +1559,19 @@ void CRenderTools::RenderStarDroid(
 				{
 					CAnimAttachmentSprite *pAttachment = (CAnimAttachmentSprite *)pAttachmentBase;
 
-					CTextureAtlasSprite *pSprite = &pAtlas->m_lSprites[pAttachment->m_Name];
+					const CTextureAtlasPage *pPage = 0;
+					const CTextureAtlasSprite *pSprite = FindAtlasSpriteAndPage(pAtlas, pAttachment->m_Name, &pPage);
 					if(!pSprite)
-						continue;
-
-					CTextureAtlasPage *pPage = &pAtlas->m_lPages[pSprite->m_PageId];
-					if(!pPage)
 						continue;
 
 					mat33 AttachmentParent = CalcTransformationMatrix(
 						pAttachment->m_Position, pAttachment->m_Scale, pAttachment->m_Rotation);
 
-					vec3 p0, p1, p2, p3;
-					p0 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(-pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
-					p1 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
-					p2 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(-pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
-					p3 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
+					const mat33 FullTransform = TransformationWorld * pBone->m_Transform * AttachmentParent;
+					vec3 p0 = FullTransform * vec3(-pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p1 = FullTransform * vec3(pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p2 = FullTransform * vec3(-pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p3 = FullTransform * vec3(pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
 
 					int SubsetType = 0;
 
@@ -1713,7 +1680,8 @@ void CRenderTools::RenderCrawlerDroid(
 
 	pSkeleton->UpdateBones(Time, pAnimation, 0, Angle, pDroidAnim);
 
-	if(pAtlas)
+	const auto *pDefaultSkin = pAtlas ? FindDefaultSkin(pSkeleton) : 0;
+	if(pAtlas && pDefaultSkin)
 	{
 		int NumSlots = pSkeleton->m_lSlots.size();
 		for(int i = 0; i < NumSlots; i++)
@@ -1721,33 +1689,9 @@ void CRenderTools::RenderCrawlerDroid(
 			CAnimAttachmentSlot *pSlot = pSkeleton->m_lSlots[i];
 			CAnimBone *pBone = pSlot->m_pBone;
 
-			string Attachment = pSlot->m_AttachmentSetup; // default attachment
-
-			// evaluate animations
-			/*
-			if(pAnimation)
-			{
-				CSpineSlotTimeline *pSlotTimeline = 0x0;
-
-				// find timelines
-				{
-					auto SlotTimelineIter = pAnimation->m_lSlotTimeline.find(pSlot->m_Name);
-					if(SlotTimelineIter != pAnimation->m_lSlotTimeline.end())
-						pSlotTimeline = &SlotTimelineIter->second;
-				}
-			}
-			*/
-
-			// find attachment
-			auto SlotIter = pSkeleton->m_lSkins["default"].find(pSlot->m_Name);
-			if(SlotIter == pSkeleton->m_lSkins["default"].end())
+			CAnimAttachment *pAttachmentBase = FindSlotAttachment(pDefaultSkin, pSlot);
+			if(!pAttachmentBase)
 				continue;
-
-			auto AttachmentIter = pSkeleton->m_lSkins["default"][pSlot->m_Name].find(Attachment);
-			if(AttachmentIter == pSkeleton->m_lSkins["default"][pSlot->m_Name].end())
-				continue;
-
-			CAnimAttachment *pAttachmentBase = pSkeleton->m_lSkins["default"][pSlot->m_Name][Attachment];
 
 			switch(pAttachmentBase->m_Type)
 			{
@@ -1755,26 +1699,19 @@ void CRenderTools::RenderCrawlerDroid(
 				{
 					CAnimAttachmentSprite *pAttachment = (CAnimAttachmentSprite *)pAttachmentBase;
 
-					CTextureAtlasSprite *pSprite = &pAtlas->m_lSprites[pAttachment->m_Name];
+					const CTextureAtlasPage *pPage = 0;
+					const CTextureAtlasSprite *pSprite = FindAtlasSpriteAndPage(pAtlas, pAttachment->m_Name, &pPage);
 					if(!pSprite)
-						continue;
-
-					CTextureAtlasPage *pPage = &pAtlas->m_lPages[pSprite->m_PageId];
-					if(!pPage)
 						continue;
 
 					mat33 AttachmentParent = CalcTransformationMatrix(
 						pAttachment->m_Position, pAttachment->m_Scale, pAttachment->m_Rotation);
 
-					vec3 p0, p1, p2, p3;
-					p0 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(-pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
-					p1 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
-					p2 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(-pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
-					p3 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
+					const mat33 FullTransform = TransformationWorld * pBone->m_Transform * AttachmentParent;
+					vec3 p0 = FullTransform * vec3(-pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p1 = FullTransform * vec3(pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p2 = FullTransform * vec3(-pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p3 = FullTransform * vec3(pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
 
 					int SubsetType = 0;
 
@@ -2120,7 +2057,7 @@ void CRenderTools::RenderMelee(CPlayerInfo *PlayerInfo, CTeeRenderInfo *pInfo, v
 		Graphics()->QuadsEnd();
 	}
 
-	else if(PlayerInfo->WeaponRenderType() == WRT_MELEE)
+	else if(PlayerInfo->WeaponRenderType() == WRT_MELEE || PlayerInfo->WeaponRenderType() == WRT_MELEESMALL)
 	{
 		float WeaponAngle = pi / 2.0f - abs(GetAngle(Dir) - pi / 2.0f);
 
@@ -2178,7 +2115,6 @@ void CRenderTools::RenderMelee(CPlayerInfo *PlayerInfo, CTeeRenderInfo *pInfo, v
 		// render hand
 		float HandBaseSize = 15.0f;
 
-		// vec2 d = normalize(p - (Pos+vec2(0, -8)));
 		vec2 d = normalize(p - (Pos + PlayerInfo->m_ArmPos));
 
 		vec2 DirX = d;
@@ -2193,8 +2129,7 @@ void CRenderTools::RenderMelee(CPlayerInfo *PlayerInfo, CTeeRenderInfo *pInfo, v
 		HandPos += DirX * Offset.x;
 		HandPos += DirY * Offset.y;
 
-		int Flags = 0; //(FlipY ? 0 : SPRITE_FLAG_FLIP_Y) + (WeaponDir < 0 ? SPRITE_FLAG_FLIP_X : 0);
-		Flags = (FlipY ? SPRITE_FLAG_FLIP_Y : 0) ^ (WeaponDir < 0 ? SPRITE_FLAG_FLIP_Y : 0);
+		int Flags = (FlipY ? SPRITE_FLAG_FLIP_Y : 0) ^ (WeaponDir < 0 ? SPRITE_FLAG_FLIP_Y : 0);
 
 		float WAngle = WeaponAngle * WeaponDir;
 
@@ -2228,130 +2163,6 @@ void CRenderTools::RenderMelee(CPlayerInfo *PlayerInfo, CTeeRenderInfo *pInfo, v
 
 		if(FlipY)
 		{
-			// WeaponPos.x += 12;
-			WeaponPos.x += -sin(-WeaponAngle * WeaponDir + 0 * RAD) * 2;
-			WeaponPos.y += -cos(-WeaponAngle * WeaponDir + 0 * RAD) * 2;
-		}
-
-		{
-			SelectSprite(SPRITE_HAND1_1 + Frame, (WeaponDir < 0 && FlipY) ? SPRITE_FLAG_FLIP_X : 0);
-			IGraphics::CQuadItem QuadItem(WeaponPos.x, WeaponPos.y, 2 * HandBaseSize, 2 * HandBaseSize);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-		}
-
-		Graphics()->QuadsSetRotation(0);
-		Graphics()->QuadsEnd();
-	}
-
-	else if(PlayerInfo->WeaponRenderType() == WRT_MELEESMALL)
-	{
-		float WeaponAngle = pi / 2.0f - abs(GetAngle(Dir) - pi / 2.0f);
-
-		vec2 WeaponPos = Pos + PlayerInfo->m_WeaponRecoil + PlayerInfo->m_Weapon2Recoil;
-		WeaponPos.y -= 10;
-
-		int WeaponDir = Dir.x < 0 ? -1 : 1;
-		bool FlipY = false;
-
-		float BladeLen = -28;
-		float Radius = 20.0f;
-
-		WeaponAngle -= PlayerInfo->m_Weapon2Recoil.y * 0.05f;
-
-		if(PlayerInfo->m_MeleeState == MELEE_UP)
-		{
-			if(PlayerInfo->m_MeleeAnimState > 0.0f)
-			{
-				WeaponAngle += 140 * RAD - min(140 * 2 * RAD, PlayerInfo->m_MeleeAnimState * 3.0f);
-				FlipY = true;
-			}
-			else
-			{
-				WeaponAngle -= 140 * RAD;
-				FlipY = false;
-			}
-		}
-		else
-		{
-			if(PlayerInfo->m_MeleeAnimState > 0.0f)
-			{
-				WeaponAngle -= 140 * RAD - min(140 * 2 * RAD, PlayerInfo->m_MeleeAnimState * 3.0f);
-				FlipY = false;
-			}
-			else
-			{
-				WeaponAngle += 140 * RAD;
-				FlipY = true;
-			}
-		}
-
-		vec2 Offset = vec2(0, 0);
-
-		WeaponPos.x += sin(-WeaponAngle * WeaponDir + 90 * RAD) * Radius * WeaponDir;
-		WeaponPos.y += cos(-WeaponAngle * WeaponDir + 90 * RAD) * Radius * WeaponDir;
-
-		Offset.x = sin(-WeaponAngle * WeaponDir - 90 * RAD) * BladeLen * WeaponDir;
-		Offset.y = cos(-WeaponAngle * WeaponDir - 90 * RAD) * BladeLen * WeaponDir;
-
-		RenderArm(PlayerInfo, pInfo, WeaponPos, Pos);
-		SetShadersForWeapon(PlayerInfo);
-
-		vec2 p = vec2(WeaponPos.x + Offset.x, WeaponPos.y + Offset.y);
-
-		// render hand
-		float HandBaseSize = 15.0f;
-
-		// vec2 d = normalize(p - (Pos+vec2(0, -8)));
-		vec2 d = normalize(p - (Pos + PlayerInfo->m_ArmPos));
-
-		vec2 DirX = d;
-		vec2 DirY(-d.y, d.x);
-
-		if(d.x < 0)
-			DirY = -DirY;
-
-		Offset = PlayerInfo->WeaponRenderOffset();
-
-		vec2 HandPos = vec2(0, 0);
-		HandPos += DirX * Offset.x;
-		HandPos += DirY * Offset.y;
-
-		int Flags = (FlipY ? 0 : SPRITE_FLAG_FLIP_Y) + (WeaponDir < 0 ? SPRITE_FLAG_FLIP_X : 0);
-		Flags = (FlipY ? SPRITE_FLAG_FLIP_Y : 0) ^ (WeaponDir < 0 ? SPRITE_FLAG_FLIP_Y : 0);
-
-		float WAngle = WeaponAngle * WeaponDir;
-
-		float Alpha2 = 1.0f;
-
-		if(PlayerInfo->m_MeleeAnimState > 0.0f)
-			Alpha2 = PlayerInfo->m_MeleeAnimState * 0.2f;
-
-		SetShadersForWeapon(PlayerInfo);
-		RenderWeapon(PlayerInfo->m_Weapon,
-					 p + HandPos,
-					 vec2(cos(WAngle), sin(WAngle)) * WeaponDir,
-					 WEAPON_GAME_SIZE,
-					 true,
-					 Flags,
-					 Alpha2);
-
-		SetShadersForPlayer(PlayerInfo);
-		Graphics()->TextureSet(pInfo->m_HandTexture);
-		Graphics()->QuadsBegin();
-		Graphics()->SetColor(pInfo->m_ColorSkin.r, pInfo->m_ColorSkin.g, pInfo->m_ColorSkin.b, pInfo->m_ColorSkin.a);
-
-		float Angle = (WeaponAngle)*WeaponDir + pi / 2;
-
-		Graphics()->QuadsSetRotation(Angle);
-
-		int Frame = (FlipY ? 3 : 0);
-
-		WeaponPos.x += -sin(-WeaponAngle * WeaponDir + 90 * RAD) * 2 * WeaponDir;
-		WeaponPos.y += -cos(-WeaponAngle * WeaponDir + 90 * RAD) * 2 * WeaponDir;
-
-		if(FlipY)
-		{
-			// WeaponPos.x += 12;
 			WeaponPos.x += -sin(-WeaponAngle * WeaponDir + 0 * RAD) * 2;
 			WeaponPos.y += -cos(-WeaponAngle * WeaponDir + 0 * RAD) * 2;
 		}
@@ -3050,7 +2861,8 @@ void CRenderTools::RenderSkeleton(vec2 Position,
 
 	pSkeleton->UpdateBones(Time, pAnimation, AnimData);
 
-	if(pAtlas)
+	const auto *pDefaultSkin = pAtlas ? FindDefaultSkin(pSkeleton) : 0;
+	if(pAtlas && pDefaultSkin)
 	{
 		int NumSlots = pSkeleton->m_lSlots.size();
 		for(int i = 0; i < NumSlots; i++)
@@ -3058,31 +2870,9 @@ void CRenderTools::RenderSkeleton(vec2 Position,
 			CAnimAttachmentSlot *pSlot = pSkeleton->m_lSlots[i];
 			CAnimBone *pBone = pSlot->m_pBone;
 
-			string Attachment = pSlot->m_AttachmentSetup; // default attachment
-
-			// evaluate animations
-			if(pAnimation)
-			{
-				// CSpineSlotTimeline *pSlotTimeline = 0x0;
-
-				// find timelines
-				{
-					// auto SlotTimelineIter = pAnimation->m_lSlotTimeline.find(pSlot->m_Name);
-					// if(SlotTimelineIter != pAnimation->m_lSlotTimeline.end())
-					//	pSlotTimeline = &SlotTimelineIter->second;
-				}
-			}
-
-			// find attachment
-			auto SlotIter = pSkeleton->m_lSkins["default"].find(pSlot->m_Name);
-			if(SlotIter == pSkeleton->m_lSkins["default"].end())
+			CAnimAttachment *pAttachmentBase = FindSlotAttachment(pDefaultSkin, pSlot);
+			if(!pAttachmentBase)
 				continue;
-
-			auto AttachmentIter = pSkeleton->m_lSkins["default"][pSlot->m_Name].find(Attachment);
-			if(AttachmentIter == pSkeleton->m_lSkins["default"][pSlot->m_Name].end())
-				continue;
-
-			CAnimAttachment *pAttachmentBase = pSkeleton->m_lSkins["default"][pSlot->m_Name][Attachment];
 
 			switch(pAttachmentBase->m_Type)
 			{
@@ -3090,13 +2880,9 @@ void CRenderTools::RenderSkeleton(vec2 Position,
 				{
 					CAnimAttachmentSprite *pAttachment = (CAnimAttachmentSprite *)pAttachmentBase;
 
-					CTextureAtlasSprite *pSprite = &pAtlas->m_lSprites[pAttachment->m_Name];
+					const CTextureAtlasPage *pPage = 0;
+					const CTextureAtlasSprite *pSprite = FindAtlasSpriteAndPage(pAtlas, pAttachment->m_Name, &pPage);
 					if(!pSprite)
-						continue;
-
-					// TODO: range check!
-					CTextureAtlasPage *pPage = &pAtlas->m_lPages[pSprite->m_PageId];
-					if(!pPage)
 						continue;
 
 					mat33 AttachmentParent = CalcTransformationMatrix(
@@ -3390,132 +3176,97 @@ void CRenderTools::RenderSkeleton(vec2 Position,
 				case ATTACHMENT_SKINNED_MESH:
 				{
 					CAnimAttachmentSkinnedMesh *pAttachment = (CAnimAttachmentSkinnedMesh *)pAttachmentBase;
-					CTextureAtlasSprite *pSprite = &pAtlas->m_lSprites[pAttachment->m_Name];
+					const CTextureAtlasPage *pPage = 0;
+					const CTextureAtlasSprite *pSprite = FindAtlasSpriteAndPage(pAtlas, pAttachment->m_Name, &pPage);
 					if(!pSprite)
 						continue;
 
-					// TODO: range check!
-					CTextureAtlasPage *pPage = &pAtlas->m_lPages[pSprite->m_PageId];
-					if(!pPage)
+					const int NumVerts = pAttachment->m_aVertices.size();
+					const int NumUVs = pAttachment->m_aUVs.size();
+					if(NumVerts <= 0 || NumUVs < NumVerts)
 						continue;
 
-					array<vec2> aVerticesWorld;
-					for(int v = 0; v < pAttachment->m_aVertices.size(); v++)
+					vec2 aStackVerts[256];
+					vec2 aStackUVs[256];
+					array<vec2> aHeapVerts;
+					array<vec2> aHeapUVs;
+					vec2 *pVerts = aStackVerts;
+					vec2 *pUVs = aStackUVs;
+					if(NumVerts > 256)
 					{
-						CAnimAttachmentSkinnedMesh::SVertex const &rVertex = pAttachment->m_aVertices[v];
-						vec3 p = vec3(0.0f, 0.0f, 1.0f);
-						for(int b = 0; b < rVertex.m_aBones.size(); b++)
-						{
-							CAnimBone *pLocalBone = pSkeleton->m_lBones[rVertex.m_aBones[b]];
-							float weight = rVertex.m_aWeights[b];
-							vec3 vp =
-								pLocalBone->m_Transform * vec3(rVertex.m_aPoints[b].x, rVertex.m_aPoints[b].y, 1.0f);
-							p.x += vp.x * weight;
-							p.y += vp.y * weight;
-						}
-
-						aVerticesWorld.add(vec2(p.x, p.y));
+						aHeapVerts.set_size(NumVerts);
+						pVerts = aHeapVerts.base_ptr();
+					}
+					if(NumUVs > 256)
+					{
+						aHeapUVs.set_size(NumUVs);
+						pUVs = aHeapUVs.base_ptr();
 					}
 
-					array<vec2> aUVs;
-					for(int v = 0; v < pAttachment->m_aUVs.size(); v++)
+					const int NumBones = pSkeleton->m_lBones.size();
+					for(int v = 0; v < NumVerts; v++)
 					{
-						vec2 uv;
+						const CAnimAttachmentSkinnedMesh::SVertex &rVertex = pAttachment->m_aVertices[v];
+						vec2 p(0.0f, 0.0f);
+						for(int b = 0; b < rVertex.m_aBones.size(); b++)
+						{
+							const int BoneIdx = rVertex.m_aBones[b];
+							if(BoneIdx < 0 || BoneIdx >= NumBones)
+								continue;
+							const CAnimBone *pLocalBone = pSkeleton->m_lBones[BoneIdx];
+							const float Weight = rVertex.m_aWeights[b];
+							const vec3 vp =
+								pLocalBone->m_Transform * vec3(rVertex.m_aPoints[b].x, rVertex.m_aPoints[b].y, 1.0f);
+							p.x += vp.x * Weight;
+							p.y += vp.y * Weight;
+						}
+						const vec3 WorldPt = TransformationWorld * vec3(p.x, p.y, 1.0f);
+						pVerts[v] = vec2(WorldPt.x, WorldPt.y);
+					}
+
+					const float InvPageW = 1.0f / pPage->m_Width;
+					const float InvPageH = 1.0f / pPage->m_Height;
+					for(int v = 0; v < NumUVs; v++)
+					{
 						if(!pSprite->m_Rotate)
 						{
-							uv = vec2((pSprite->m_X + pSprite->m_Width * pAttachment->m_aUVs[v].x) / pPage->m_Width,
-									  (pSprite->m_Y + pSprite->m_Height * pAttachment->m_aUVs[v].y) / pPage->m_Height);
+							pUVs[v] = vec2((pSprite->m_X + pSprite->m_Width * pAttachment->m_aUVs[v].x) * InvPageW,
+										   (pSprite->m_Y + pSprite->m_Height * pAttachment->m_aUVs[v].y) * InvPageH);
 						}
 						else
 						{
-							uv =
-								vec2((pSprite->m_X + pSprite->m_Width * pAttachment->m_aUVs[v].y) / pPage->m_Width,
-									 (pSprite->m_Y + pSprite->m_Height - pSprite->m_Height * pAttachment->m_aUVs[v].x) /
-										 pPage->m_Height);
+							pUVs[v] = vec2((pSprite->m_X + pSprite->m_Width * pAttachment->m_aUVs[v].y) * InvPageW,
+										   (pSprite->m_Y + pSprite->m_Height * (1.0f - pAttachment->m_aUVs[v].x)) *
+											   InvPageH);
 						}
-
-						aUVs.add(uv);
 					}
 
 					Graphics()->TextureSet(pPage->m_TexId);
 					Graphics()->TrianglesBegin();
 
-					for(int i = 0; i < pAttachment->m_aTriangles.size(); i += 3)
+					for(int t = 0; t + 2 < pAttachment->m_aTriangles.size(); t += 3)
 					{
-						IGraphics::CTriangleItem TriangleItem(aVerticesWorld[pAttachment->m_aTriangles[i]].x,
-															  aVerticesWorld[pAttachment->m_aTriangles[i]].y,
-															  aVerticesWorld[pAttachment->m_aTriangles[i + 1]].x,
-															  aVerticesWorld[pAttachment->m_aTriangles[i + 1]].y,
-															  aVerticesWorld[pAttachment->m_aTriangles[i + 2]].x,
-															  aVerticesWorld[pAttachment->m_aTriangles[i + 2]].y);
+						const int i0 = pAttachment->m_aTriangles[t];
+						const int i1 = pAttachment->m_aTriangles[t + 1];
+						const int i2 = pAttachment->m_aTriangles[t + 2];
+						if(i0 < 0 || i0 >= NumVerts || i1 < 0 || i1 >= NumVerts || i2 < 0 || i2 >= NumVerts)
+							continue;
 
-						Graphics()->QuadsSetSubsetFree(aUVs[pAttachment->m_aTriangles[i]].x,
-													   aUVs[pAttachment->m_aTriangles[i]].y,
-													   aUVs[pAttachment->m_aTriangles[i + 1]].x,
-													   aUVs[pAttachment->m_aTriangles[i + 1]].y,
-													   aUVs[pAttachment->m_aTriangles[i + 2]].x,
-													   aUVs[pAttachment->m_aTriangles[i + 2]].y,
-													   0.0f,
-													   0.0f);
+						IGraphics::CTriangleItem TriangleItem(
+							pVerts[i0].x, pVerts[i0].y, pVerts[i1].x, pVerts[i1].y, pVerts[i2].x, pVerts[i2].y);
+
+						Graphics()->QuadsSetSubsetFree(
+							pUVs[i0].x, pUVs[i0].y, pUVs[i1].x, pUVs[i1].y, pUVs[i2].x, pUVs[i2].y, 0.0f, 0.0f);
 
 						Graphics()->TrianglesDraw(&TriangleItem, 1);
 					}
 
 					Graphics()->TrianglesEnd();
-
-					/*
-					Graphics()->TextureSet(-1);
-					Graphics()->LinesBegin();
-
-					for(int l = 0; l < pAttachment->m_aEdges.size()-1; l++)
-					{
-						IGraphics::CLineItem LineItem(
-								aVerticesWorld[pAttachment->m_aEdges[l]].x, aVerticesWorld[pAttachment->m_aEdges[l]].y,
-								aVerticesWorld[pAttachment->m_aEdges[l+1]].x,
-					aVerticesWorld[pAttachment->m_aEdges[l+1]].y
-							);
-
-						Graphics()->LinesDraw(&LineItem, 1);
-					}
-
-					Graphics()->LinesEnd();
-					*/
 				}
 				break;
 			}
 		}
 	}
-
-	/*
-	Graphics()->TextureSet(-1);
-	Graphics()->LinesBegin();
-	Graphics()->SetColor(0.9f, 0.9f, 0.9f, 1.0f);
-
-	// render bones, debug
-	int NumBones = pSkeleton->m_lBones.size();
-	for(int i = 0; i < NumBones; i++)
-	{
-		CAnimBone *pBone = pSkeleton->m_lBones[i];
-		vec3 Start = vec3(Position.x, Position.y, 0.0f) + pBone->m_Transform * vec3(0.0f, 0.0f, 1.0f);
-		vec3 End = vec3(Position.x, Position.y, 0.0f) + pBone->m_Transform * vec3(pBone->m_Length, 0.0f, 1.0f);
-
-		vec3 Direction = End-Start;
-		float Offset = 0.1f;
-		vec2 Normal = vec2(-Direction.y, Direction.x) * 0.05;
-
-		// draw bone
-		IGraphics::CLineItem LineItems[] = {
-			IGraphics::CLineItem(Start.x, Start.y, Start.x + Direction.x*Offset + Normal.x, Start.y + Direction.y*Offset
-	+ Normal.y), IGraphics::CLineItem(Start.x, Start.y, Start.x + Direction.x*Offset - Normal.x, Start.y +
-	Direction.y*Offset - Normal.y), IGraphics::CLineItem(Start.x + Direction.x*Offset + Normal.x, Start.y +
-	Direction.y*Offset + Normal.y, End.x, End.y), IGraphics::CLineItem(Start.x + Direction.x*Offset - Normal.x, Start.y
-	+ Direction.y*Offset - Normal.y, End.x, End.y)
-		};
-		Graphics()->LinesDraw(LineItems, 4);
-	}
-
-	Graphics()->LinesEnd();
-	*/
 }
 
 void CRenderTools::RenderBuilding(
@@ -3530,7 +3281,6 @@ void CRenderTools::RenderBuilding(
 
 	dbg_assert(pSkeleton != 0x0, "missing skeleton information");
 
-	// vec2 Scale = vec2(0.5f, 0.5f);
 	vec2 Scale = vec2(1.0f, 1.0f) * 0.15f;
 
 	mat33 TransformationWorld = CalcTransformationMatrix(Position, Scale, 0.0f);
@@ -3547,7 +3297,8 @@ void CRenderTools::RenderBuilding(
 
 	pSkeleton->UpdateBones(Time, pAnimation, 0, WeaponAngle);
 
-	if(pAtlas)
+	const auto *pDefaultSkin = pAtlas ? FindDefaultSkin(pSkeleton) : 0;
+	if(pAtlas && pDefaultSkin)
 	{
 		int NumSlots = pSkeleton->m_lSlots.size();
 		for(int i = 0; i < NumSlots; i++)
@@ -3555,31 +3306,9 @@ void CRenderTools::RenderBuilding(
 			CAnimAttachmentSlot *pSlot = pSkeleton->m_lSlots[i];
 			CAnimBone *pBone = pSlot->m_pBone;
 
-			string Attachment = pSlot->m_AttachmentSetup; // default attachment
-
-			// evaluate animations
-			if(pAnimation)
-			{
-				// CSpineSlotTimeline *pSlotTimeline = 0x0;
-
-				// find timelines
-				{
-					// auto SlotTimelineIter = pAnimation->m_lSlotTimeline.find(pSlot->m_Name);
-					// if(SlotTimelineIter != pAnimation->m_lSlotTimeline.end())
-					//	pSlotTimeline = &SlotTimelineIter->second;
-				}
-			}
-
-			// find attachment
-			auto SlotIter = pSkeleton->m_lSkins["default"].find(pSlot->m_Name);
-			if(SlotIter == pSkeleton->m_lSkins["default"].end())
+			CAnimAttachment *pAttachmentBase = FindSlotAttachment(pDefaultSkin, pSlot);
+			if(!pAttachmentBase)
 				continue;
-
-			auto AttachmentIter = pSkeleton->m_lSkins["default"][pSlot->m_Name].find(Attachment);
-			if(AttachmentIter == pSkeleton->m_lSkins["default"][pSlot->m_Name].end())
-				continue;
-
-			CAnimAttachment *pAttachmentBase = pSkeleton->m_lSkins["default"][pSlot->m_Name][Attachment];
 
 			switch(pAttachmentBase->m_Type)
 			{
@@ -3587,29 +3316,20 @@ void CRenderTools::RenderBuilding(
 				{
 					CAnimAttachmentSprite *pAttachment = (CAnimAttachmentSprite *)pAttachmentBase;
 
-					CTextureAtlasSprite *pSprite = &pAtlas->m_lSprites[pAttachment->m_Name];
+					const CTextureAtlasPage *pPage = 0;
+					const CTextureAtlasSprite *pSprite = FindAtlasSpriteAndPage(pAtlas, pAttachment->m_Name, &pPage);
 					if(!pSprite)
-						continue;
-
-					// TODO: range check!
-					CTextureAtlasPage *pPage = &pAtlas->m_lPages[pSprite->m_PageId];
-					if(!pPage)
 						continue;
 
 					mat33 AttachmentParent = CalcTransformationMatrix(
 						pAttachment->m_Position, pAttachment->m_Scale, pAttachment->m_Rotation);
 
-					vec3 p0, p1, p2, p3;
-					p0 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(-pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
-					p1 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
-					p2 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(-pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
-					p3 = TransformationWorld * pBone->m_Transform * AttachmentParent *
-						 vec3(pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
+					const mat33 FullTransform = TransformationWorld * pBone->m_Transform * AttachmentParent;
+					vec3 p0 = FullTransform * vec3(-pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p1 = FullTransform * vec3(pAttachment->m_Width / 2.0f, -pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p2 = FullTransform * vec3(-pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
+					vec3 p3 = FullTransform * vec3(pAttachment->m_Width / 2.0f, pAttachment->m_Height / 2.0f, 1.0f);
 
-					// TODO: slow! batch!
 					Graphics()->TextureSet(pPage->m_TexId);
 					Graphics()->QuadsBegin();
 
@@ -3640,73 +3360,87 @@ void CRenderTools::RenderBuilding(
 				case ATTACHMENT_SKINNED_MESH:
 				{
 					CAnimAttachmentSkinnedMesh *pAttachment = (CAnimAttachmentSkinnedMesh *)pAttachmentBase;
-					CTextureAtlasSprite *pSprite = &pAtlas->m_lSprites[pAttachment->m_Name];
+					const CTextureAtlasPage *pPage = 0;
+					const CTextureAtlasSprite *pSprite = FindAtlasSpriteAndPage(pAtlas, pAttachment->m_Name, &pPage);
 					if(!pSprite)
 						continue;
 
-					// TODO: range check!
-					CTextureAtlasPage *pPage = &pAtlas->m_lPages[pSprite->m_PageId];
-					if(!pPage)
+					const int NumVerts = pAttachment->m_aVertices.size();
+					const int NumUVs = pAttachment->m_aUVs.size();
+					if(NumVerts <= 0 || NumUVs < NumVerts)
 						continue;
 
-					array<vec2> aVerticesWorld;
-					for(int v = 0; v < pAttachment->m_aVertices.size(); v++)
+					vec2 aStackVerts[256];
+					vec2 aStackUVs[256];
+					array<vec2> aHeapVerts;
+					array<vec2> aHeapUVs;
+					vec2 *pVerts = aStackVerts;
+					vec2 *pUVs = aStackUVs;
+					if(NumVerts > 256)
 					{
-						CAnimAttachmentSkinnedMesh::SVertex const &rVertex = pAttachment->m_aVertices[v];
-						vec3 p = vec3(0.0f, 0.0f, 1.0f);
-						for(int b = 0; b < rVertex.m_aBones.size(); b++)
-						{
-							CAnimBone *pLocalBone = pSkeleton->m_lBones[rVertex.m_aBones[b]];
-							float weight = rVertex.m_aWeights[b];
-							vec3 vp =
-								pLocalBone->m_Transform * vec3(rVertex.m_aPoints[b].x, rVertex.m_aPoints[b].y, 1.0f);
-							p.x += vp.x * weight;
-							p.y += vp.y * weight;
-						}
-
-						aVerticesWorld.add(vec2(p.x, p.y));
+						aHeapVerts.set_size(NumVerts);
+						pVerts = aHeapVerts.base_ptr();
+					}
+					if(NumUVs > 256)
+					{
+						aHeapUVs.set_size(NumUVs);
+						pUVs = aHeapUVs.base_ptr();
 					}
 
-					array<vec2> aUVs;
-					for(int v = 0; v < pAttachment->m_aUVs.size(); v++)
+					const int NumBones = pSkeleton->m_lBones.size();
+					for(int v = 0; v < NumVerts; v++)
 					{
-						vec2 uv;
+						const CAnimAttachmentSkinnedMesh::SVertex &rVertex = pAttachment->m_aVertices[v];
+						vec2 p(0.0f, 0.0f);
+						for(int b = 0; b < rVertex.m_aBones.size(); b++)
+						{
+							const int BoneIdx = rVertex.m_aBones[b];
+							if(BoneIdx < 0 || BoneIdx >= NumBones)
+								continue;
+							const CAnimBone *pLocalBone = pSkeleton->m_lBones[BoneIdx];
+							const float Weight = rVertex.m_aWeights[b];
+							const vec3 vp =
+								pLocalBone->m_Transform * vec3(rVertex.m_aPoints[b].x, rVertex.m_aPoints[b].y, 1.0f);
+							p.x += vp.x * Weight;
+							p.y += vp.y * Weight;
+						}
+						const vec3 WorldPt = TransformationWorld * vec3(p.x, p.y, 1.0f);
+						pVerts[v] = vec2(WorldPt.x, WorldPt.y);
+					}
+
+					const float InvPageW = 1.0f / pPage->m_Width;
+					const float InvPageH = 1.0f / pPage->m_Height;
+					for(int v = 0; v < NumUVs; v++)
+					{
 						if(!pSprite->m_Rotate)
 						{
-							uv = vec2((pSprite->m_X + pSprite->m_Width * pAttachment->m_aUVs[v].x) / pPage->m_Width,
-									  (pSprite->m_Y + pSprite->m_Height * pAttachment->m_aUVs[v].y) / pPage->m_Height);
+							pUVs[v] = vec2((pSprite->m_X + pSprite->m_Width * pAttachment->m_aUVs[v].x) * InvPageW,
+										   (pSprite->m_Y + pSprite->m_Height * pAttachment->m_aUVs[v].y) * InvPageH);
 						}
 						else
 						{
-							uv =
-								vec2((pSprite->m_X + pSprite->m_Width * pAttachment->m_aUVs[v].y) / pPage->m_Width,
-									 (pSprite->m_Y + pSprite->m_Height - pSprite->m_Height * pAttachment->m_aUVs[v].x) /
-										 pPage->m_Height);
+							pUVs[v] = vec2((pSprite->m_X + pSprite->m_Width * pAttachment->m_aUVs[v].y) * InvPageW,
+										   (pSprite->m_Y + pSprite->m_Height * (1.0f - pAttachment->m_aUVs[v].x)) *
+											   InvPageH);
 						}
-
-						aUVs.add(uv);
 					}
 
 					Graphics()->TextureSet(pPage->m_TexId);
 					Graphics()->TrianglesBegin();
 
-					for(int i = 0; i < pAttachment->m_aTriangles.size(); i += 3)
+					for(int t = 0; t + 2 < pAttachment->m_aTriangles.size(); t += 3)
 					{
-						IGraphics::CTriangleItem TriangleItem(aVerticesWorld[pAttachment->m_aTriangles[i]].x,
-															  aVerticesWorld[pAttachment->m_aTriangles[i]].y,
-															  aVerticesWorld[pAttachment->m_aTriangles[i + 1]].x,
-															  aVerticesWorld[pAttachment->m_aTriangles[i + 1]].y,
-															  aVerticesWorld[pAttachment->m_aTriangles[i + 2]].x,
-															  aVerticesWorld[pAttachment->m_aTriangles[i + 2]].y);
+						const int i0 = pAttachment->m_aTriangles[t];
+						const int i1 = pAttachment->m_aTriangles[t + 1];
+						const int i2 = pAttachment->m_aTriangles[t + 2];
+						if(i0 < 0 || i0 >= NumVerts || i1 < 0 || i1 >= NumVerts || i2 < 0 || i2 >= NumVerts)
+							continue;
 
-						Graphics()->QuadsSetSubsetFree(aUVs[pAttachment->m_aTriangles[i]].x,
-													   aUVs[pAttachment->m_aTriangles[i]].y,
-													   aUVs[pAttachment->m_aTriangles[i + 1]].x,
-													   aUVs[pAttachment->m_aTriangles[i + 1]].y,
-													   aUVs[pAttachment->m_aTriangles[i + 2]].x,
-													   aUVs[pAttachment->m_aTriangles[i + 2]].y,
-													   0.0f,
-													   0.0f);
+						IGraphics::CTriangleItem TriangleItem(
+							pVerts[i0].x, pVerts[i0].y, pVerts[i1].x, pVerts[i1].y, pVerts[i2].x, pVerts[i2].y);
+
+						Graphics()->QuadsSetSubsetFree(
+							pUVs[i0].x, pUVs[i0].y, pUVs[i1].x, pUVs[i1].y, pUVs[i2].x, pUVs[i2].y, 0.0f, 0.0f);
 
 						Graphics()->TrianglesDraw(&TriangleItem, 1);
 					}

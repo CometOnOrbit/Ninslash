@@ -673,7 +673,7 @@ void CGameControllerExtract::OnCharacterSpawn(CCharacter *pChr, bool RequestAI)
 		pChr->SetAISkin();
 		pChr->m_pAI = CreatePveBotAI(GameServer(), pChr, Level);
 		pChr->m_IsBot = true;
-		pChr->m_IsBot = true;
+		pChr->m_TeeInfos.m_IsBot = true;
 		pChr->m_SkipPickups = 999;
 	}
 }
@@ -686,7 +686,7 @@ int CGameControllerExtract::OnCharacterDeath(CCharacter *pVictim, CPlayer *pKill
 
 	if(pVictim->m_IsBot)
 	{
-		if(pKiller && !pKiller->m_IsBot && GameServer()->m_pPveDirector)
+		if(GameServer()->m_pPveDirector)
 			GameServer()->m_pPveDirector->OnEnemyKilled(Source, pVictim->m_Pos, pVictim);
 		// Kill-type tasks (eliminate elites / timed clear) advance on any
 		// AI enemy death during phase 0.
@@ -767,7 +767,7 @@ void CGameControllerExtract::BeginEvacuation()
 
 void CGameControllerExtract::NextLevel(int CID)
 {
-	if(!m_DoorOpen || m_RoundOverTick)
+	if(!m_DoorOpen || m_RoundOverTick || CID < 0 || CID >= MAX_CLIENTS)
 		return;
 
 	CPlayer *pPlayer = GameServer()->m_apPlayers[CID];

@@ -101,20 +101,25 @@ bool CDataFileReader::Open(class IStorage *pStorage, const char *pFilename, int 
 		io_seek(File, 0, IOSEEK_START);
 	}
 
-	// TODO: change this header
 	CDatafileHeader Header;
-	io_read(File, &Header, sizeof(Header));
+	if(io_read(File, &Header, sizeof(Header)) != sizeof(Header))
+	{
+		io_close(File);
+		dbg_msg("datafile", "could not read header of '%s'", pFilename);
+		return false;
+	}
 	if(Header.m_aID[0] != 'A' || Header.m_aID[1] != 'T' || Header.m_aID[2] != 'A' || Header.m_aID[3] != 'D')
 	{
 		if(Header.m_aID[0] != 'D' || Header.m_aID[1] != 'A' || Header.m_aID[2] != 'T' || Header.m_aID[3] != 'A')
 		{
+			io_close(File);
 			dbg_msg("datafile",
 					"wrong signature. %x %x %x %x",
 					Header.m_aID[0],
 					Header.m_aID[1],
 					Header.m_aID[2],
 					Header.m_aID[3]);
-			return 0;
+			return false;
 		}
 	}
 
@@ -123,8 +128,15 @@ bool CDataFileReader::Open(class IStorage *pStorage, const char *pFilename, int 
 #endif
 	if(Header.m_Version != 3 && Header.m_Version != 4)
 	{
+		io_close(File);
 		dbg_msg("datafile", "wrong version. version=%x", Header.m_Version);
-		return 0;
+		return false;
+	}
+	if(Header.m_NumItemTypes < 0 || Header.m_NumItems < 0 || Header.m_NumRawData < 0 || Header.m_ItemSize < 0)
+	{
+		io_close(File);
+		dbg_msg("datafile", "corrupt header counts in '%s'", pFilename);
+		return false;
 	}
 
 	// read in the rest except the data
@@ -354,20 +366,18 @@ void *CDataFileReader::GetDataSwapped(int Index)
 
 void CDataFileReader::UnloadData(int Index)
 {
-	if(Index < 0)
+	if(!m_pDataFile || Index < 0 || Index >= m_pDataFile->m_Header.m_NumRawData)
 		return;
 
-	//
 	mem_free(m_pDataFile->m_ppDataPtrs[Index]);
 	m_pDataFile->m_ppDataPtrs[Index] = 0x0;
 }
 
 void *CDataFileReader::ReplaceData(int Index, int NewSize)
 {
-	if(!m_pDataFile || Index < 0 || Index >= m_pDataFile->m_Header.m_NumRawData)
+	if(!m_pDataFile || Index < 0 || Index >= m_pDataFile->m_Header.m_NumRawData || NewSize <= 0)
 		return 0;
 
-	GetDataImpl(Index, 0);
 	if(m_pDataFile->m_ppDataPtrs[Index])
 		mem_free(m_pDataFile->m_ppDataPtrs[Index]);
 	m_pDataFile->m_ppDataPtrs[Index] = (char *)mem_alloc(NewSize, 1);

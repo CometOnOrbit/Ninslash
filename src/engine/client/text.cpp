@@ -1,5 +1,6 @@
 
 
+#include <cstdint>
 #include <base/system.h>
 #include <base/math.h>
 #include <engine/graphics.h>
@@ -18,14 +19,19 @@
 enum
 {
 	MAX_CHARACTERS = 64,
+	CHAR_HASH_SIZE = 8192, // power of two, >= 2 * MAX_CHARACTERS * MAX_CHARACTERS
+	CHAR_HASH_MASK = CHAR_HASH_SIZE - 1,
 };
 
 static int aFontSizes[] = {8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 36, 64};
 #define NUM_FONT_SIZES (sizeof(aFontSizes) / sizeof(int))
 
+class CFont;
+
 struct CFontChar
 {
 	int m_ID;
+	CFont *m_pGlyphFont;
 
 	// these values are scaled to the pFont size
 	// width * font_size == real_size
@@ -36,7 +42,8 @@ struct CFontChar
 	float m_AdvanceX;
 
 	float m_aUvs[4];
-	int64 m_TouchTime;
+	uint64_t m_TouchSeq;
+	int64 m_UploadTime;
 };
 
 struct CFontSizeData
@@ -55,8 +62,84 @@ struct CFontSizeData
 	int m_CharMaxHeight;
 
 	CFontChar m_aCharacters[MAX_CHARACTERS * MAX_CHARACTERS];
+	int m_aHashKeys[CHAR_HASH_SIZE];
+	short m_aHashSlots[CHAR_HASH_SIZE];
 
 	int m_CurrentCharacter;
+
+	void ClearHash()
+	{
+		for(int i = 0; i < CHAR_HASH_SIZE; i++)
+		{
+			m_aHashKeys[i] = -1;
+			m_aHashSlots[i] = -1;
+		}
+	}
+
+	int FindSlot(int Chr) const
+	{
+		unsigned Idx = ((unsigned)Chr * 2654435761u) & CHAR_HASH_MASK;
+		for(int Probe = 0; Probe < CHAR_HASH_SIZE; Probe++)
+		{
+			const int Key = m_aHashKeys[Idx];
+			if(Key == Chr)
+				return m_aHashSlots[Idx];
+			if(Key == -1)
+				return -1;
+			Idx = (Idx + 1) & CHAR_HASH_MASK;
+		}
+		return -1;
+	}
+
+	void InsertSlot(int Chr, short SlotID)
+	{
+		unsigned Idx = ((unsigned)Chr * 2654435761u) & CHAR_HASH_MASK;
+		int Tombstone = -1;
+		for(int Probe = 0; Probe < CHAR_HASH_SIZE; Probe++)
+		{
+			const int Key = m_aHashKeys[Idx];
+			if(Key == Chr)
+			{
+				m_aHashSlots[Idx] = SlotID;
+				return;
+			}
+			if(Key == -2 && Tombstone == -1)
+				Tombstone = (int)Idx;
+			if(Key == -1)
+			{
+				const int Target = (Tombstone != -1) ? Tombstone : (int)Idx;
+				m_aHashKeys[Target] = Chr;
+				m_aHashSlots[Target] = SlotID;
+				return;
+			}
+			Idx = (Idx + 1) & CHAR_HASH_MASK;
+		}
+		if(Tombstone != -1)
+		{
+			m_aHashKeys[Tombstone] = Chr;
+			m_aHashSlots[Tombstone] = SlotID;
+		}
+	}
+
+	void EraseSlot(int Chr)
+	{
+		if(Chr < 0)
+			return;
+		unsigned Idx = ((unsigned)Chr * 2654435761u) & CHAR_HASH_MASK;
+		for(int Probe = 0; Probe < CHAR_HASH_SIZE; Probe++)
+		{
+			const int Key = m_aHashKeys[Idx];
+			if(Key == Chr)
+			{
+				m_aHashKeys[Idx] = -2;
+				m_aHashSlots[Idx] = -1;
+				return;
+			}
+			if(Key == -1)
+				return;
+			Idx = (Idx + 1) & CHAR_HASH_MASK;
+		}
+	}
 };
 
 class CFont
@@ -168,11 +251,29 @@ class CTextRender : public IEngineTextRender
 	// int m_FontTextureFormat;
 
 	CFont *m_pDefaultFont;
+	CFont *m_pActiveCallbackFont;
 	CFont *m_pCallbackFonts[32];
 	char m_aCallbackFont[512];
 	int m_CallbackFontNum;
+	uint64_t m_TouchCounter;
 
 	FT_Library m_FTLibrary;
+
+	void RefreshActiveCallbackFont()
+	{
+		m_pActiveCallbackFont = 0;
+		if(!m_aCallbackFont[0])
+			return;
+		for(int i = 0; i < m_CallbackFontNum; i++)
+		{
+			if(m_pCallbackFonts[i] && m_pCallbackFonts[i]->m_FtFace &&
+			   m_pCallbackFonts[i]->m_FtFace->family_name &&
+			   str_comp(m_aCallbackFont, m_pCallbackFonts[i]->m_FtFace->family_name) == 0)
+			{
+				m_pActiveCallbackFont = m_pCallbackFonts[i];
+			}
+		}
+	}
 
 	int GetFontSizeIndex(int Pixelsize)
 	{
@@ -236,6 +337,7 @@ class CTextRender : public IEngineTextRender
 		pSizeData->m_TextureWidth = Width;
 		pSizeData->m_TextureHeight = Height;
 		pSizeData->m_CurrentCharacter = 0;
+		pSizeData->ClearHash();
 
 		dbg_msg("", "pFont memory usage: %d", FontMemoryUsage);
 
@@ -349,22 +451,22 @@ class CTextRender : public IEngineTextRender
 		}
 
 		// kick out the oldest
-		// TODO: remove this linear search
 		{
 			int Oldest = 0;
 			for(int i = 1; i < CharCount; i++)
 			{
-				if(pSizeData->m_aCharacters[i].m_TouchTime < pSizeData->m_aCharacters[Oldest].m_TouchTime)
+				if(pSizeData->m_aCharacters[i].m_TouchSeq < pSizeData->m_aCharacters[Oldest].m_TouchSeq)
 					Oldest = i;
 			}
 
-			if(time_get() - pSizeData->m_aCharacters[Oldest].m_TouchTime < time_freq() &&
+			if(time_get() - pSizeData->m_aCharacters[Oldest].m_UploadTime < time_freq() &&
 			   (pSizeData->m_NumXChars < MAX_CHARACTERS || pSizeData->m_NumYChars < MAX_CHARACTERS))
 			{
 				IncreaseTextureSize(pSizeData);
 				return GetSlot(pSizeData);
 			}
 
+			pSizeData->EraseSlot(pSizeData->m_aCharacters[Oldest].m_ID);
 			return Oldest;
 		}
 	}
@@ -395,6 +497,11 @@ class CTextRender : public IEngineTextRender
 		if(SlotID < 0)
 			return -1;
 
+		// GetSlot may grow the atlas texture, so re-read dimensions after GetSlot.
+		SlotW = pSizeData->m_TextureWidth / pSizeData->m_NumXChars;
+		SlotH = pSizeData->m_TextureHeight / pSizeData->m_NumYChars;
+		SlotSize = SlotW * SlotH;
+
 		// adjust spacing
 		int OutlineThickness = AdjustOutlineThicknessToFontSize(1, pSizeData->m_FontSize);
 		x += OutlineThickness;
@@ -419,11 +526,6 @@ class CTextRender : public IEngineTextRender
 						ms_aGlyphData[(py + y) * SlotW + px + x] = 255;
 				}
 		}
-
-		if(0)
-			for(py = 0; py < SlotW; py++)
-				for(px = 0; px < SlotH; px++)
-					ms_aGlyphData[py * SlotW + px] = 255;
 
 		// upload the glyph
 		UploadGlyph(pSizeData, 0, SlotID, Chr, ms_aGlyphData);
@@ -453,6 +555,7 @@ class CTextRender : public IEngineTextRender
 			int Width = pBitmap->width + OutlineThickness * 2 + 2; // ignore_convention
 
 			pFontchr->m_ID = Chr;
+			pFontchr->m_pGlyphFont = pFont;
 			pFontchr->m_Height = Height * Scale;
 			pFontchr->m_Width = Width * Scale;
 			pFontchr->m_OffsetX = (pFont->m_FtFace->glyph->bitmap_left - 1) * Scale; // ignore_convention
@@ -464,6 +567,8 @@ class CTextRender : public IEngineTextRender
 			pFontchr->m_aUvs[1] = (SlotID / pSizeData->m_NumXChars) / (float)(pSizeData->m_NumYChars);
 			pFontchr->m_aUvs[2] = pFontchr->m_aUvs[0] + Width * Uscale;
 			pFontchr->m_aUvs[3] = pFontchr->m_aUvs[1] + Height * Vscale;
+			pFontchr->m_UploadTime = time_get();
+			pSizeData->InsertSlot(Chr, (short)SlotID);
 		}
 
 		return SlotID;
@@ -471,52 +576,30 @@ class CTextRender : public IEngineTextRender
 
 	CFontChar *GetChar(CFont *pFont, CFontSizeData *pSizeData, int Chr)
 	{
+		if(Chr < 0)
+			return 0;
+
+		const int CachedSlot = pSizeData->FindSlot(Chr);
+		if(CachedSlot >= 0)
+		{
+			CFontChar *pFontchr = &pSizeData->m_aCharacters[CachedSlot];
+			pFontchr->m_TouchSeq = ++m_TouchCounter;
+			return pFontchr;
+		}
+
 		if(!FT_Get_Char_Index(pFont->m_FtFace, (FT_ULong)Chr))
 		{
-			// find callback font
-			CFont *pCallbackFont = 0;
-			if(m_aCallbackFont[0])
-			{
-				for(int i = 0; i < m_CallbackFontNum; i++)
-				{
-					if(str_comp(m_aCallbackFont, m_pCallbackFonts[i]->m_FtFace->family_name) == 0)
-						pCallbackFont = m_pCallbackFonts[i];
-				}
-			}
-
-			if(!pCallbackFont)
+			if(!m_pActiveCallbackFont || !FT_Get_Char_Index(m_pActiveCallbackFont->m_FtFace, (FT_ULong)Chr))
 				return 0;
-
-			pFont = pCallbackFont;
+			pFont = m_pActiveCallbackFont;
 		}
 
-		CFontChar *pFontchr = 0;
+		int Index = RenderGlyph(pFont, pSizeData, Chr);
+		if(Index < 0)
+			return 0;
 
-		// search for the character
-		// TODO: remove this linear search
-		int i;
-		for(i = 0; i < pSizeData->m_CurrentCharacter; i++)
-		{
-			if(pSizeData->m_aCharacters[i].m_ID == Chr)
-			{
-				pFontchr = &pSizeData->m_aCharacters[i];
-				break;
-			}
-		}
-
-		// check if we need to render the character
-		if(!pFontchr)
-		{
-			int Index = RenderGlyph(pFont, pSizeData, Chr);
-			if(Index >= 0)
-				pFontchr = &pSizeData->m_aCharacters[Index];
-		}
-
-		// touch the character
-		// TODO: don't call time_get here
-		if(pFontchr)
-			pFontchr->m_TouchTime = time_get();
-
+		CFontChar *pFontchr = &pSizeData->m_aCharacters[Index];
+		pFontchr->m_TouchSeq = ++m_TouchCounter;
 		return pFontchr;
 	}
 
@@ -525,6 +608,8 @@ class CTextRender : public IEngineTextRender
 
 	float Kerning(CFont *pFont, int Left, int Right)
 	{
+		if(!pFont || !pFont->m_FtFace || !FT_HAS_KERNING(pFont->m_FtFace) || Left <= 0 || Right <= 0)
+			return 0.0f;
 		FT_Vector Kerning = {0, 0};
 		FT_Get_Kerning(pFont->m_FtFace, Left, Right, FT_KERNING_DEFAULT, &Kerning);
 		return (Kerning.x >> 6);
@@ -546,13 +631,33 @@ class CTextRender : public IEngineTextRender
 		m_TextOutlineA = 0.3f;
 
 		m_pDefaultFont = 0;
+		m_pActiveCallbackFont = 0;
 		m_aCallbackFont[0] = 0;
 		m_CallbackFontNum = 0;
+		m_TouchCounter = 0;
 
 		mem_zero(m_pCallbackFonts, sizeof(m_pCallbackFonts));
+	}
 
-		// GL_LUMINANCE can be good for debugging
-		// m_FontTextureFormat = GL_ALPHA;
+	virtual ~CTextRender()
+	{
+		for(int i = 0; i < m_CallbackFontNum; i++)
+		{
+			if(m_pCallbackFonts[i])
+			{
+				if(m_pCallbackFonts[i]->m_FtFace)
+					FT_Done_Face(m_pCallbackFonts[i]->m_FtFace);
+				mem_free(m_pCallbackFonts[i]);
+				m_pCallbackFonts[i] = 0;
+			}
+		}
+		m_CallbackFontNum = 0;
+		m_pActiveCallbackFont = 0;
+		if(m_FTLibrary)
+		{
+			FT_Done_FreeType(m_FTLibrary);
+			m_FTLibrary = 0;
+		}
 	}
 
 	virtual int Init()
@@ -590,23 +695,28 @@ class CTextRender : public IEngineTextRender
 
 	virtual bool LoadCallbackFont(const char *pFilename)
 	{
-		CFont *pFont = (CFont *)mem_alloc(sizeof(CFont), 1);
-
-		mem_zero(pFont, sizeof(*pFont));
-		str_copy(pFont->m_aFilename, pFilename, sizeof(pFont->m_aFilename));
-
-		if(FT_New_Face(m_FTLibrary, pFont->m_aFilename, 0, &pFont->m_FtFace))
-		{
-			mem_free(pFont);
+		FT_Face ProbeFace = 0;
+		if(FT_New_Face(m_FTLibrary, pFilename, 0, &ProbeFace))
 			return false;
-		}
 
-		int FaceNum = pFont->m_FtFace->num_faces;
-		mem_free(pFont);
+		int FaceNum = ProbeFace->num_faces;
+		FT_Done_Face(ProbeFace);
+
+		for(int i = 0; i < m_CallbackFontNum; i++)
+		{
+			if(m_pCallbackFonts[i])
+			{
+				DestroyFont(m_pCallbackFonts[i]);
+				m_pCallbackFonts[i] = 0;
+			}
+		}
+		m_CallbackFontNum = 0;
+
 		int Index = 0;
 		for(int i = 0; i < FaceNum && Index < 32; i++)
 		{
-			pFont = (CFont *)mem_alloc(sizeof(CFont), 1);
+			CFont *pFont = (CFont *)mem_alloc(sizeof(CFont), 1);
+			mem_zero(pFont, sizeof(*pFont));
 			str_copy(pFont->m_aFilename, pFilename, sizeof(pFont->m_aFilename));
 			if(FT_New_Face(m_FTLibrary, pFont->m_aFilename, i, &pFont->m_FtFace))
 			{
@@ -624,11 +734,38 @@ class CTextRender : public IEngineTextRender
 		}
 
 		m_CallbackFontNum = Index;
+		RefreshActiveCallbackFont();
 
-		return true;
+		return Index > 0;
 	};
 
-	virtual void DestroyFont(CFont *pFont) { mem_free(pFont); }
+	virtual void DestroyFont(CFont *pFont)
+	{
+		if(!pFont)
+			return;
+		if(m_pGraphics)
+		{
+			for(unsigned i = 0; i < NUM_FONT_SIZES; i++)
+			{
+				for(int t = 0; t < 2; t++)
+				{
+					if(pFont->m_aSizes[i].m_aTextures[t] != 0)
+					{
+						Graphics()->UnloadTexture(pFont->m_aSizes[i].m_aTextures[t]);
+						pFont->m_aSizes[i].m_aTextures[t] = 0;
+					}
+				}
+			}
+		}
+		if(pFont->m_FtFace)
+		{
+			FT_Done_Face(pFont->m_FtFace);
+			pFont->m_FtFace = 0;
+		}
+		if(m_pDefaultFont == pFont)
+			m_pDefaultFont = 0;
+		mem_free(pFont);
+	}
 
 	virtual void SetDefaultFont(CFont *pFont)
 	{
@@ -639,7 +776,29 @@ class CTextRender : public IEngineTextRender
 	virtual void SetCallbackFont(const char *pFontname)
 	{
 		dbg_msg("textrender", "callback pFont set '%s'", pFontname);
+		CFont *pPrevCallback = m_pActiveCallbackFont;
 		str_copy(m_aCallbackFont, pFontname, sizeof(m_aCallbackFont));
+		RefreshActiveCallbackFont();
+		if(pPrevCallback != m_pActiveCallbackFont && m_pDefaultFont)
+		{
+			for(unsigned s = 0; s < NUM_FONT_SIZES; ++s)
+			{
+				CFontSizeData *pSizeData = &m_pDefaultFont->m_aSizes[s];
+				if(pSizeData->m_FontSize <= 0)
+					continue;
+				for(int i = 0; i < pSizeData->m_CurrentCharacter; ++i)
+				{
+					CFontChar &Chr = pSizeData->m_aCharacters[i];
+					if(Chr.m_pGlyphFont != m_pDefaultFont && Chr.m_ID >= 0)
+					{
+						pSizeData->EraseSlot(Chr.m_ID);
+						Chr.m_ID = -1;
+						Chr.m_TouchSeq = 0;
+						Chr.m_UploadTime = 0;
+					}
+				}
+			}
+		}
 	}
 
 	virtual void SetCursor(CTextCursor *pCursor, float x, float y, float FontSize, int Flags)
@@ -844,7 +1003,8 @@ class CTextRender : public IEngineTextRender
 					CFontChar *pChr = GetChar(pFont, pSizeData, Character);
 					if(pChr)
 					{
-						float Advance = pChr->m_AdvanceX + Kerning(pFont, Character, NextCharacter) * Scale;
+						float Advance = pChr->m_AdvanceX +
+										Kerning(pChr->m_pGlyphFont ? pChr->m_pGlyphFont : pFont, Character, NextCharacter) * Scale;
 						if((pCursor->m_Flags & TEXTFLAG_STOP_AT_END) && pCursor->m_LineWidth > 0 &&
 						   DrawX + Advance * Size - pCursor->m_StartX > pCursor->m_LineWidth + WidthTolerance)
 						{

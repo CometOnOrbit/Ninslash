@@ -76,7 +76,7 @@ def main():
         compiler.touch()
         metadata = temporary / "windows-build" / "CMakeFiles" / "3.25.1" / "CMakeCXXCompiler.cmake"
         metadata.parent.mkdir(parents=True)
-        metadata.write_text(f'set(CMAKE_CXX_COMPILER "{compiler}")\n', encoding="utf-8")
+        metadata.write_text(f'set(CMAKE_CXX_COMPILER "{compiler.as_posix()}")\n', encoding="utf-8")
         configured = publish_steam_depots.cmake_configured_cxx_compiler(temporary / "windows-build")
         if configured != compiler.resolve():
             raise SystemExit("matching MinGW CMake compiler metadata was not recognized")

@@ -211,7 +211,7 @@ void CGameControllerHorde::OnCharacterSpawn(CCharacter *pChr, bool RequestAI)
 		pChr->SetAISkin();
 		pChr->m_pAI = CreatePveBotAI(GameServer(), pChr, Level);
 		pChr->m_IsBot = true;
-		pChr->m_IsBot = true;
+		pChr->m_TeeInfos.m_IsBot = true;
 		pChr->m_SkipPickups = 999;
 	}
 }
@@ -475,11 +475,9 @@ int CGameControllerHorde::OnCharacterDeath(CCharacter *pVictim, CPlayer *pKiller
 		if(!pVictim->ToBeKicked())
 			m_Deaths = max(0, m_Deaths - 1);
 		if(pKiller && !pKiller->m_IsBot)
-		{
 			m_Kills++;
-			if(GameServer()->m_pPveDirector)
-				GameServer()->m_pPveDirector->OnEnemyKilled(Source, pVictim->m_Pos, pVictim);
-		}
+		if(GameServer()->m_pPveDirector)
+			GameServer()->m_pPveDirector->OnEnemyKilled(Source, pVictim->m_Pos, pVictim);
 		pVictim->MarkToBeKicked();
 	}
 	else if(HumanVictim && g_Config.m_SvSurvivalMode && !m_RoundOverTick &&
