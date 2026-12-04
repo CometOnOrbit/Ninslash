@@ -26,7 +26,7 @@ class CCollision
 	};
 	int m_aModifTileGroup[MODIF_TILE_CACHE_SIZE];
 	int m_aModifTileLayer[MODIF_TILE_CACHE_SIZE];
-	class CMapItemLayerTilemap *m_apModifTilemap[MODIF_TILE_CACHE_SIZE];
+	struct CMapItemLayerTilemap *m_apModifTilemap[MODIF_TILE_CACHE_SIZE];
 	class CTile *m_apModifTiles[MODIF_TILE_CACHE_SIZE];
 
 	class CMapChunk *m_pMapChunkRoot;
