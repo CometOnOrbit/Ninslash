@@ -973,7 +973,7 @@ void CRenderTools::RenderPortrait(CTeeRenderInfo *pInfo, vec2 Pos, int EyeType)
 
 					const CTextureAtlasPage *pPage = 0;
 					const CTextureAtlasSprite *pSprite = FindAtlasSpriteAndPage(pAtlas, pAttachment->m_Name, &pPage);
-					if(!pSprite)
+					if(!pSprite && pAttachment->m_SpecialType != AST_HAT)
 						continue;
 
 					mat33 AttachmentParent = CalcTransformationMatrix(
@@ -2882,7 +2882,7 @@ void CRenderTools::RenderSkeleton(vec2 Position,
 
 					const CTextureAtlasPage *pPage = 0;
 					const CTextureAtlasSprite *pSprite = FindAtlasSpriteAndPage(pAtlas, pAttachment->m_Name, &pPage);
-					if(!pSprite)
+					if(!pSprite && pAttachment->m_SpecialType != AST_HAT)
 						continue;
 
 					mat33 AttachmentParent = CalcTransformationMatrix(
