@@ -962,21 +962,30 @@ int PushCurve(lua_State *pState, int Kind)
 		return luaL_error(pState, "curve max_level is outside 0..15");
 	const int MaxLevel = static_cast<int>(MaxLevelValue);
 	lua_newtable(pState);
+	// GCC contracts a*b+c into one rounding when the target has FMA. Linux CI does, MinGW's
+	// default arch does not, so the same curve produced different weapon stats on the two.
+	const auto Rounded = [](float V)
+	{
+		volatile float Stored = V;
+		return Stored;
+	};
 	for(int Level = 0; Level < WEAPON_SPEC_LEVEL_COUNT; ++Level)
 	{
-		const float Charge = (float)Level / (float)(MaxLevel > 0 ? MaxLevel : 1);
-		float Value = Base + Charge * Amount;
+		const float Charge = Rounded((float)Level / (float)(MaxLevel > 0 ? MaxLevel : 1));
+		const float Product = Rounded(Charge * Amount);
+		const float Value = Rounded(Base + Product);
 		if(Kind == 1)
 			lua_pushinteger(pState, static_cast<int>(Value));
 		else if(Kind == 2)
 		{
-			const float Cost = Amount * Charge * (Charge * 0.25f + 0.75f);
-			{
-				const float Result = Base + Cost;
-				if(!std::isfinite(Result) || Result < INT_MIN || Result > INT_MAX)
-					return luaL_error(pState, "cost curve exceeds integer limits");
-				lua_pushinteger(pState, static_cast<int>(Result));
-			}
+			const float Inner = Rounded(Charge * 0.25f);
+			const float Factor = Rounded(Inner + 0.75f);
+			const float Scaled = Rounded(Amount * Charge);
+			const float Cost = Rounded(Scaled * Factor);
+			const float Result = Rounded(Base + Cost);
+			if(!std::isfinite(Result) || Result < INT_MIN || Result > INT_MAX)
+				return luaL_error(pState, "cost curve exceeds integer limits");
+			lua_pushinteger(pState, static_cast<int>(Result));
 		}
 		else
 			lua_pushnumber(pState, Value);
