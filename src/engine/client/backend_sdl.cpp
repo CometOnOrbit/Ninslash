@@ -868,8 +868,11 @@ void CCommandProcessorFragment_OpenGL::Cmd_Render(const CCommandBuffer::SCommand
 		case CCommandBuffer::PRIMTYPE_LINES:
 			glDrawArrays(GL_LINES, 0, pCommand->m_PrimCount * 2);
 			break;
+		case CCommandBuffer::PRIMTYPE_TRIANGLES:
+			glDrawArrays(GL_TRIANGLES, 0, pCommand->m_PrimCount * 3);
+			break;
 		default:
-			dbg_msg("render", "unknown primtype %d\n", pCommand->m_Cmd);
+			dbg_msg("render", "unknown primtype %u\n", pCommand->m_PrimType);
 	};
 }
 

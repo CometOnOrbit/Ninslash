@@ -3,7 +3,7 @@
 #include <base/system.h>
 #include <engine/storage.h>
 #include <engine/shared/linereader.h>
-#include <stdio.h>
+#include <stdlib.h>
 
 CPlatformBanList::CPlatformBanList() : m_Count(0), m_pStorage(0)
 {
@@ -39,17 +39,23 @@ bool CPlatformBanList::Load()
 	Reader.Init(File);
 	for(char *pLine = Reader.Get(); pLine && m_Count < MAX_BANS; pLine = Reader.Get())
 	{
-		unsigned long long SteamID = 0;
-		int Expires = 0, Offset = 0;
-		char Trailing = 0;
-		if(sscanf(pLine, "%llu %d %n%c", &SteamID, &Expires, &Offset, &Trailing) < 2 || !SteamID)
+		char *pEnd = 0;
+		const unsigned long long SteamID = strtoull(pLine, &pEnd, 10);
+		if(!SteamID || pEnd == pLine || (*pEnd != ' ' && *pEnd != '\t'))
 			continue;
+		char *pExpEnd = 0;
+		const long Expires = strtol(pEnd, &pExpEnd, 10);
+		if(pExpEnd == pEnd)
+			continue;
+		while(*pExpEnd == ' ' || *pExpEnd == '\t')
+			pExpEnd++;
 		CBan &Ban = m_aBans[m_Count++];
 		Ban.m_SteamID = SteamID;
-		Ban.m_Expires = Expires;
-		str_copy(Ban.m_aReason, pLine[Offset] ? pLine + Offset : "Banned", sizeof(Ban.m_aReason));
+		Ban.m_Expires = (int)Expires;
+		str_copy(Ban.m_aReason, *pExpEnd ? pExpEnd : "Banned", sizeof(Ban.m_aReason));
 	}
 	Reader.Shutdown();
+	io_close(File);
 	PurgeExpired();
 	return true;
 }

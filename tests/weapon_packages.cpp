@@ -8,6 +8,7 @@
 #include <engine/shared/content_package_index.h>
 #include <engine/shared/content_collection.h>
 #include <base/system.h>
+#include "test_temp_dir.h"
 
 #include <assert.h>
 #include <string.h>
@@ -67,8 +68,7 @@ int main()
 		assert(false);
 	}
 	char aRoot[256], aWorkshop[300], aStaged[512];
-	str_format(aRoot, sizeof(aRoot), "/tmp/ninslash-weapon-package-%lld", (long long)time_get());
-	assert(fs_makedir(aRoot) == 0);
+	MakeTestTempDir(aRoot, sizeof(aRoot), "ninslash-weapon-package");
 	str_format(aWorkshop, sizeof(aWorkshop), "%s/workshop", aRoot);
 	CContentManifest StagedManifest;
 	assert(ContentPackageStage("examples/workshop_weapon",

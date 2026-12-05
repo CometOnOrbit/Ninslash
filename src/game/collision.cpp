@@ -68,6 +68,12 @@ CCollision::~CCollision()
 		if(m_apWaypoint[i])
 			delete m_apWaypoint[i];
 
+	if(m_pPath)
+	{
+		delete m_pPath;
+		m_pPath = 0;
+	}
+
 	// Chunk chain is owned by CLayers.
 	m_pMapChunkRoot = 0;
 	m_pMapChunk = 0;
@@ -186,6 +192,9 @@ void CCollision::RefreshMapgenDimensions()
 
 vec2 CCollision::GetRandomWaypointPos()
 {
+	if(m_WaypointCount <= 0)
+		return vec2(0, 0);
+
 	int n = 0;
 	while(n++ < 10)
 	{
@@ -270,30 +279,6 @@ void CCollision::WaypointAreaSize(CWaypoint *Area)
 
 void CCollision::RemoveClosedAreas()
 {
-	return;
-	for(int i = 0; i < MAX_WAYPOINTS; i++)
-	{
-		if(m_apWaypoint[i])
-		{
-			m_apWaypoint[i]->CalculateAreaSize(0);
-
-			if(m_apWaypoint[i]->GetAreaSize() < 1000)
-			{
-				m_apWaypoint[i]->m_ToBeDeleted = true;
-			}
-		}
-	}
-
-	for(int i = 0; i < MAX_WAYPOINTS; i++)
-	{
-		if(m_apWaypoint[i] && m_apWaypoint[i]->m_ToBeDeleted)
-		{
-			m_WaypointCount--;
-			m_apWaypoint[i]->ClearConnections();
-			delete m_apWaypoint[i];
-			m_apWaypoint[i] = 0;
-		}
-	}
 }
 
 void CCollision::AddWaypoint(vec2 Position, bool InnerCorner)
@@ -849,25 +834,30 @@ vec2 CCollision::GetClosestWaypointPos(vec2 Pos)
 
 CWaypoint *CCollision::GetClosestWaypoint(vec2 Pos)
 {
+	if(m_GlobalAcid && GetGlobalAcidLevel() < Pos.y)
+		return 0;
+
 	CWaypoint *W = 0;
-	float Dist = 9000;
+	int BestDist = 9000;
 
 	for(int i = 0; i < m_WaypointCount; i++)
 	{
-		if(m_apWaypoint[i])
+		CWaypoint *pWp = m_apWaypoint[i];
+		if(!pWp)
+			continue;
+
+		const vec2 Delta = pWp->m_Pos - Pos;
+		const float Limit = (float)min(BestDist, 800);
+		if(dot(Delta, Delta) >= Limit * Limit)
+			continue;
+
+		const int d = (int)sqrtf(dot(Delta, Delta));
+		if(d < BestDist && d < 800)
 		{
-			if(m_GlobalAcid && GetGlobalAcidLevel() < Pos.y)
-				continue;
-
-			int d = distance(m_apWaypoint[i]->m_Pos, Pos);
-
-			if(d < Dist && d < 800)
+			if(!FastIntersectLine(pWp->m_Pos, Pos) || BestDist == 9000)
 			{
-				if(!FastIntersectLine(m_apWaypoint[i]->m_Pos, Pos) || Dist == 9000)
-				{
-					W = m_apWaypoint[i];
-					Dist = d;
-				}
+				W = pWp;
+				BestDist = d;
 			}
 		}
 	}
@@ -1326,18 +1316,52 @@ int CCollision::FastIntersectLine(vec2 Pos0, vec2 Pos1)
 		return CheckPoint(Pos0.x, Pos0.y) ? GetCollisionAt(Pos0.x, Pos0.y) : 0;
 	const float InvDistance = 1.0f / Distance;
 	const int End = int(Distance + 1.0f);
+	const vec2 Step = (Pos1 - Pos0) * InvDistance;
+	const float InvAbsStepX = fabsf(Step.x) > 1e-6f ? (1.0f / fabsf(Step.x)) : 1e9f;
+	const float InvAbsStepY = fabsf(Step.y) > 1e-6f ? (1.0f / fabsf(Step.y)) : 1e9f;
+	const int SolidMask =
+		COLFLAG_SOLID | COLFLAG_RAMP_LEFT | COLFLAG_RAMP_RIGHT | COLFLAG_ROOFSLOPE_LEFT | COLFLAG_ROOFSLOPE_RIGHT;
 
 	for(int i = 0; i < End; i++)
 	{
 		const float a = i * InvDistance;
 		const vec2 Pos = mix(Pos0, Pos1, a);
-		if(CheckPoint(Pos.x, Pos.y))
+		if(Pos.x != Pos.x || Pos.y != Pos.y || Pos.x <= -2147483000.0f || Pos.x >= 2147483000.0f ||
+		   Pos.y <= -2147483000.0f || Pos.y >= 2147483000.0f)
 			return GetCollisionAt(Pos.x, Pos.y);
+
+		const int Rx = round_to_int(Pos.x);
+		const int Ry = round_to_int(Pos.y);
+		const int Tile = GetTile(Rx, Ry, true, true);
+		if((Tile & SolidMask) == 0)
+		{
+			const int Tx = PixelToTile(Rx);
+			const int Ty = PixelToTile(Ry);
+			const float MarginX = Step.x > 0.0f ? ((Tx * 32 + 31) - Pos.x) : (Pos.x - Tx * 32);
+			const float MarginY = Step.y > 0.0f ? ((Ty * 32 + 31) - Pos.y) : (Pos.y - Ty * 32);
+			int Probe = i + min(End - 1 - i, max(0, (int)min(MarginX * InvAbsStepX, MarginY * InvAbsStepY)));
+			if(Probe > i)
+			{
+				vec2 ProbePos = mix(Pos0, Pos1, Probe * InvDistance);
+				if(PixelToTile(round_to_int(ProbePos.x)) != Tx || PixelToTile(round_to_int(ProbePos.y)) != Ty)
+				{
+					--Probe;
+					ProbePos = mix(Pos0, Pos1, Probe * InvDistance);
+				}
+				if(Probe > i && PixelToTile(round_to_int(ProbePos.x)) == Tx && PixelToTile(round_to_int(ProbePos.y)) == Ty)
+				{
+					i = Probe;
+					continue;
+				}
+			}
+			continue;
+		}
+		if(SolidState(Rx, Ry, false, true, true))
+			return Tile;
 	}
 	return 0;
 }
 
-// TODO: rewrite this smarter!
 int CCollision::IntersectLine(vec2 Pos0,
 							  vec2 Pos1,
 							  vec2 *pOutCollision,
@@ -1346,6 +1370,7 @@ int CCollision::IntersectLine(vec2 Pos0,
 							  bool IncludePlatforms,
 							  bool IncludeBlocks)
 {
+	const bool Down = !IncludePlatforms;
 	const float Distance = distance(Pos0, Pos1);
 	if(Distance <= 0.0f)
 	{
@@ -1353,25 +1378,68 @@ int CCollision::IntersectLine(vec2 Pos0,
 			*pOutCollision = Pos0;
 		if(pOutBeforeCollision)
 			*pOutBeforeCollision = Pos0;
-		return CheckPoint(Pos0.x, Pos0.y, IncludeDeath, !IncludePlatforms, IncludeBlocks)
-				   ? GetCollisionAt(Pos0.x, Pos0.y, !IncludePlatforms, IncludeBlocks)
+		return CheckPoint(Pos0.x, Pos0.y, IncludeDeath, Down, IncludeBlocks)
+				   ? GetCollisionAt(Pos0.x, Pos0.y, Down, IncludeBlocks)
 				   : 0;
 	}
 	const float InvDistance = 1.0f / Distance;
 	const int End = int(Distance + 1.0f);
+	const vec2 Step = (Pos1 - Pos0) * InvDistance;
+	const float InvAbsStepX = fabsf(Step.x) > 1e-6f ? (1.0f / fabsf(Step.x)) : 1e9f;
+	const float InvAbsStepY = fabsf(Step.y) > 1e-6f ? (1.0f / fabsf(Step.y)) : 1e9f;
+	const int SolidMask = COLFLAG_SOLID | COLFLAG_RAMP_LEFT | COLFLAG_RAMP_RIGHT | COLFLAG_ROOFSLOPE_LEFT |
+						  COLFLAG_ROOFSLOPE_RIGHT | (IncludeDeath ? (COLFLAG_DEATH | COLFLAG_INSTADEATH) : 0);
 	vec2 Last = Pos0;
 
 	for(int i = 0; i < End; i++)
 	{
 		const float a = i * InvDistance;
 		const vec2 Pos = mix(Pos0, Pos1, a);
-		if(CheckPoint(Pos.x, Pos.y, IncludeDeath, !IncludePlatforms, IncludeBlocks))
+		if(Pos.x != Pos.x || Pos.y != Pos.y || Pos.x <= -2147483000.0f || Pos.x >= 2147483000.0f ||
+		   Pos.y <= -2147483000.0f || Pos.y >= 2147483000.0f)
 		{
 			if(pOutCollision)
 				*pOutCollision = Pos;
 			if(pOutBeforeCollision)
 				*pOutBeforeCollision = Last;
-			return GetCollisionAt(Pos.x, Pos.y, !IncludePlatforms, IncludeBlocks);
+			return GetCollisionAt(Pos.x, Pos.y, Down, IncludeBlocks);
+		}
+
+		const int Rx = round_to_int(Pos.x);
+		const int Ry = round_to_int(Pos.y);
+		const int Tile = GetTile(Rx, Ry, Down, IncludeBlocks);
+		if((Tile & SolidMask) == 0)
+		{
+			const int Tx = PixelToTile(Rx);
+			const int Ty = PixelToTile(Ry);
+			const float MarginX = Step.x > 0.0f ? ((Tx * 32 + 31) - Pos.x) : (Pos.x - Tx * 32);
+			const float MarginY = Step.y > 0.0f ? ((Ty * 32 + 31) - Pos.y) : (Pos.y - Ty * 32);
+			int Probe = i + min(End - 1 - i, max(0, (int)min(MarginX * InvAbsStepX, MarginY * InvAbsStepY)));
+			if(Probe > i)
+			{
+				vec2 ProbePos = mix(Pos0, Pos1, Probe * InvDistance);
+				if(PixelToTile(round_to_int(ProbePos.x)) != Tx || PixelToTile(round_to_int(ProbePos.y)) != Ty)
+				{
+					--Probe;
+					ProbePos = mix(Pos0, Pos1, Probe * InvDistance);
+				}
+				if(Probe > i && PixelToTile(round_to_int(ProbePos.x)) == Tx && PixelToTile(round_to_int(ProbePos.y)) == Ty)
+				{
+					i = Probe;
+					Last = ProbePos;
+					continue;
+				}
+			}
+			Last = Pos;
+			continue;
+		}
+		if(SolidState(Rx, Ry, IncludeDeath, Down, IncludeBlocks))
+		{
+			if(pOutCollision)
+				*pOutCollision = Pos;
+			if(pOutBeforeCollision)
+				*pOutBeforeCollision = Last;
+			return Tile;
 		}
 		Last = Pos;
 	}
@@ -1387,16 +1455,39 @@ bool CCollision::IntersectBlocks(vec2 Pos0, vec2 Pos1)
 	const float Distance = distance(Pos0, Pos1);
 	if(Distance <= 0.0f)
 		return GetBlock(Pos0.x, Pos0.y);
+	if(!IsMapModular() && !m_pBlocks)
+		return false;
+
 	const float InvDistance = 1.0f / Distance;
 	const int End = int(Distance + 1.0f);
+	const vec2 Step = (Pos1 - Pos0) * InvDistance;
+	const float InvAbsStepX = fabsf(Step.x) > 1e-6f ? (1.0f / fabsf(Step.x)) : 1e9f;
+	const float InvAbsStepY = fabsf(Step.y) > 1e-6f ? (1.0f / fabsf(Step.y)) : 1e9f;
 
 	for(int i = 0; i < End; i++)
 	{
 		const float a = i * InvDistance;
 		const vec2 Pos = mix(Pos0, Pos1, a);
-		if(GetBlock(Pos.x, Pos.y))
-		{
+		const int Ix = (int)Pos.x;
+		const int Iy = (int)Pos.y;
+		if(GetBlock(Ix, Iy))
 			return true;
+
+		const int Tx = PixelToTile(Ix);
+		const int Ty = PixelToTile(Iy);
+		const float MarginX = Step.x > 0.0f ? ((Tx * 32 + 31) - Pos.x) : (Pos.x - Tx * 32);
+		const float MarginY = Step.y > 0.0f ? ((Ty * 32 + 31) - Pos.y) : (Pos.y - Ty * 32);
+		int Probe = i + min(End - 1 - i, max(0, (int)min(MarginX * InvAbsStepX, MarginY * InvAbsStepY)));
+		if(Probe > i)
+		{
+			vec2 ProbePos = mix(Pos0, Pos1, Probe * InvDistance);
+			if(PixelToTile((int)ProbePos.x) != Tx || PixelToTile((int)ProbePos.y) != Ty)
+			{
+				--Probe;
+				ProbePos = mix(Pos0, Pos1, Probe * InvDistance);
+			}
+			if(Probe > i && PixelToTile((int)ProbePos.x) == Tx && PixelToTile((int)ProbePos.y) == Ty)
+				i = Probe;
 		}
 	}
 
@@ -1453,6 +1544,37 @@ bool CCollision::MovePoint(vec2 *pInoutPos, vec2 *pInoutVel, float Elasticity, i
 int CCollision::TestBox(vec2 Pos, vec2 Size, bool Down)
 {
 	Size *= 0.5f;
+	if(Pos.x == Pos.x && Pos.y == Pos.y && Size.x >= 0.0f && Size.y >= 0.0f &&
+	   Pos.x - Size.x > -2147483000.0f && Pos.x + Size.x < 2147483000.0f &&
+	   Pos.y - Size.y > -2147483000.0f && Pos.y + Size.y < 2147483000.0f)
+	{
+		const int MinTx = PixelToTile(round_to_int(Pos.x - Size.x));
+		const int MaxTx = PixelToTile(round_to_int(Pos.x + Size.x));
+		const int MinTy = PixelToTile(round_to_int(Pos.y - Size.y));
+		const int MaxTy = PixelToTile(round_to_int(Pos.y + Size.y));
+		const int SolidMask =
+			COLFLAG_SOLID | COLFLAG_RAMP_LEFT | COLFLAG_RAMP_RIGHT | COLFLAG_ROOFSLOPE_LEFT | COLFLAG_ROOFSLOPE_RIGHT;
+		bool AnyBlockingTile = false;
+
+		for(int Tx = MinTx; Tx <= MaxTx && !AnyBlockingTile; ++Tx)
+		{
+			if((GetTile(Tx * 32, MinTy * 32, (MinTy == MaxTy) ? Down : true, true) & SolidMask) != 0)
+				AnyBlockingTile = true;
+			else if(MaxTy != MinTy && (GetTile(Tx * 32, MaxTy * 32, Down, true) & SolidMask) != 0)
+				AnyBlockingTile = true;
+		}
+		for(int Ty = MinTy + 1; Ty < MaxTy && !AnyBlockingTile; ++Ty)
+		{
+			if((GetTile(MinTx * 32, Ty * 32, true, true) & SolidMask) != 0)
+				AnyBlockingTile = true;
+			else if(MaxTx != MinTx && (GetTile(MaxTx * 32, Ty * 32, true, true) & SolidMask) != 0)
+				AnyBlockingTile = true;
+		}
+
+		if(!AnyBlockingTile)
+			return 0;
+	}
+
 	int r;
 	for(int x = 0; x <= Size.x; x++)
 	{
@@ -1461,34 +1583,31 @@ int CCollision::TestBox(vec2 Pos, vec2 Size, bool Down)
 		if((r = CheckPoint(Pos.x + x, Pos.y + Size.y, false, Down)))
 			return r;
 
-		if((r = CheckPoint(Pos.x - x, Pos.y - Size.y, false, true)))
-			return r;
-		if((r = CheckPoint(Pos.x - x, Pos.y + Size.y, false, Down)))
-			return r;
+		if(x > 0)
+		{
+			if((r = CheckPoint(Pos.x - x, Pos.y - Size.y, false, true)))
+				return r;
+			if((r = CheckPoint(Pos.x - x, Pos.y + Size.y, false, Down)))
+				return r;
+		}
 	}
 
 	for(int y = 0; y <= Size.y; y++)
 	{
-		int r;
 		if((r = CheckPoint(Pos.x - Size.x, Pos.y + y, false, true)))
 			return r;
 		if((r = CheckPoint(Pos.x + Size.x, Pos.y + y, false, true)))
 			return r;
 
-		if((r = CheckPoint(Pos.x - Size.x, Pos.y - y, false, true)))
-			return r;
-		if((r = CheckPoint(Pos.x + Size.x, Pos.y - y, false, true)))
-			return r;
+		if(y > 0)
+		{
+			if((r = CheckPoint(Pos.x - Size.x, Pos.y - y, false, true)))
+				return r;
+			if((r = CheckPoint(Pos.x + Size.x, Pos.y - y, false, true)))
+				return r;
+		}
 	}
 
-	/*if(CheckPoint(Pos.x-Size.x, Pos.y-Size.y))
-		return true;
-	if(CheckPoint(Pos.x+Size.x, Pos.y-Size.y))
-		return true;
-	if(CheckPoint(Pos.x-Size.x, Pos.y+Size.y))
-		return true;
-	if(CheckPoint(Pos.x+Size.x, Pos.y+Size.y))
-		return true;*/
 	return 0;
 }
 

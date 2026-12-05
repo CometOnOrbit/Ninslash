@@ -20,36 +20,6 @@ bool SafeText(const char *pText, int Max)
 			return false;
 	return true;
 }
-bool Copy(const char *pSource, const char *pTarget)
-{
-	if(fs_is_symlink(pSource))
-		return false;
-	IOHANDLE Source = io_open(pSource, IOFLAG_READ);
-	if(!Source)
-		return false;
-	IOHANDLE Target = io_open(pTarget, IOFLAG_WRITE);
-	if(!Target)
-	{
-		io_close(Source);
-		return false;
-	}
-	unsigned char aBuf[16384];
-	bool Ok = true;
-	for(;;)
-	{
-		unsigned Read = io_read(Source, aBuf, sizeof(aBuf));
-		if(!Read)
-			break;
-		if(io_write(Target, aBuf, Read) != Read)
-		{
-			Ok = false;
-			break;
-		}
-	}
-	io_close(Source);
-	io_close(Target);
-	return Ok;
-}
 bool WriteManifest(const char *pPath, const char *pTemplate, const char *pHash)
 {
 	char aJson[4096];
@@ -87,7 +57,7 @@ bool ContentPublishPrepareMap(const char *pSourceMap,
 	if(fs_makedir(aMaps) != 0)
 		return Fail(pError, ErrorSize, "unable to create map package directory");
 	str_format(aMap, sizeof(aMap), "%s/main.map", aMaps);
-	if(!Copy(pSourceMap, aMap))
+	if(!ContentPackageCopyFile(pSourceMap, aMap))
 		return Fail(pError, ErrorSize, "unable to copy saved map");
 	str_format(aManifest, sizeof(aManifest), "%s/ninslash_content.json", pRoot);
 	char aTemplate[4096];

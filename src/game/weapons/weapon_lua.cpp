@@ -113,6 +113,8 @@ struct CWeaponEntry
 
 CWeaponEntry gs_aEntries[MAX_REGISTERED_WEAPONS];
 CWeaponEntry *gs_apById[1 << 16];
+WeaponDefinitionId gs_aOfficialStaticId[NUM_STATIC_WEAPONS];
+WeaponDefinitionId gs_aaOfficialModularId[NUM_PART1 + 1][PART2_END];
 int gs_EntryCount;
 int gs_OfficialEntryCount;
 int gs_NextCustomId = FIRST_CUSTOM_WEAPON_ID;
@@ -960,21 +962,30 @@ int PushCurve(lua_State *pState, int Kind)
 		return luaL_error(pState, "curve max_level is outside 0..15");
 	const int MaxLevel = static_cast<int>(MaxLevelValue);
 	lua_newtable(pState);
+	// GCC contracts a*b+c into one rounding when the target has FMA. Linux CI does, MinGW's
+	// default arch does not, so the same curve produced different weapon stats on the two.
+	const auto Rounded = [](float V)
+	{
+		volatile float Stored = V;
+		return Stored;
+	};
 	for(int Level = 0; Level < WEAPON_SPEC_LEVEL_COUNT; ++Level)
 	{
-		const float Charge = (float)Level / (float)(MaxLevel > 0 ? MaxLevel : 1);
-		float Value = Base + Charge * Amount;
+		const float Charge = Rounded((float)Level / (float)(MaxLevel > 0 ? MaxLevel : 1));
+		const float Product = Rounded(Charge * Amount);
+		const float Value = Rounded(Base + Product);
 		if(Kind == 1)
 			lua_pushinteger(pState, static_cast<int>(Value));
 		else if(Kind == 2)
 		{
-			const float Cost = Amount * Charge * (Charge * 0.25f + 0.75f);
-			{
-				const float Result = Base + Cost;
-				if(!std::isfinite(Result) || Result < INT_MIN || Result > INT_MAX)
-					return luaL_error(pState, "cost curve exceeds integer limits");
-				lua_pushinteger(pState, static_cast<int>(Result));
-			}
+			const float Inner = Rounded(Charge * 0.25f);
+			const float Factor = Rounded(Inner + 0.75f);
+			const float Scaled = Rounded(Amount * Charge);
+			const float Cost = Rounded(Scaled * Factor);
+			const float Result = Rounded(Base + Cost);
+			if(!std::isfinite(Result) || Result < INT_MIN || Result > INT_MAX)
+				return luaL_error(pState, "cost curve exceeds integer limits");
+			lua_pushinteger(pState, static_cast<int>(Result));
 		}
 		else
 			lua_pushnumber(pState, Value);
@@ -1012,6 +1023,7 @@ bool TopFieldKnown(lua_State *pState, int Index)
 							 "inherits",
 							 "behavior",
 							 "combat",
+							 "pvp",
 							 "visuals",
 							 "assets",
 							 "localization"};
@@ -2219,6 +2231,8 @@ void ResetOfficialRegistry()
 {
 	mem_zero(gs_aEntries, sizeof(gs_aEntries));
 	mem_zero(gs_apById, sizeof(gs_apById));
+	mem_zero(gs_aOfficialStaticId, sizeof(gs_aOfficialStaticId));
+	mem_zero(gs_aaOfficialModularId, sizeof(gs_aaOfficialModularId));
 	mem_zero(gs_aPart1NamesDefined, sizeof(gs_aPart1NamesDefined));
 	mem_zero(gs_aPart2NamesDefined, sizeof(gs_aPart2NamesDefined));
 	mem_zero(gs_aaPart1NameKeys, sizeof(gs_aaPart1NameKeys));
@@ -2311,6 +2325,14 @@ bool InitializeOfficialSource(const char *pSource, int SourceSize, char *pError,
 			CopyError(pError, ErrorSize, "official Lua profile count mismatch");
 		ResetOfficialRegistry();
 		return false;
+	}
+	for(int i = 0; i < gs_EntryCount; ++i)
+	{
+		const CWeaponDefinition &Def = gs_aEntries[i].m_Definition;
+		if(Def.m_Kind == EWeaponDefinitionKind::Static && Def.m_StaticType < NUM_STATIC_WEAPONS)
+			gs_aOfficialStaticId[Def.m_StaticType] = Def.m_Id;
+		else if(Def.m_Kind == EWeaponDefinitionKind::Modular && Def.m_Part1 <= NUM_PART1 && Def.m_Part2 < PART2_END)
+			gs_aaOfficialModularId[Def.m_Part1][Def.m_Part2] = Def.m_Id;
 	}
 	gs_OfficialEntryCount = gs_EntryCount;
 	gs_OfficialModuleCount = gs_ModuleCount;
@@ -3178,6 +3200,40 @@ bool WeaponLuaTryResolve(const CWeaponSpec &Spec, CResolvedWeaponProfile *pProfi
 		pEntry->m_aPvp[Spec.m_Level],
 		pEntry->m_aVisual[Spec.m_Level]};
 	return true;
+}
+
+bool WeaponLuaTryResolveProfiles(const CWeaponSpec &Spec,
+								 CWeaponCombatProfile *pCombat,
+								 CWeaponPvpProfile *pPvp,
+								 CWeaponVisualProfile *pVisual)
+{
+	if(Spec.m_Level > WEAPON_SPEC_MAX_LEVEL || !WeaponLuaInitialize(0, 0))
+		return false;
+	const int Value = static_cast<int>(Spec.m_DefinitionId);
+	if(Value <= 0 || Value >= (int)(sizeof(gs_apById) / sizeof(gs_apById[0])) || !gs_apById[Value])
+		return false;
+	const CWeaponEntry *pEntry = gs_apById[Value];
+	if(pCombat)
+		*pCombat = pEntry->m_aCombat[Spec.m_Level];
+	if(pPvp)
+		*pPvp = pEntry->m_aPvp[Spec.m_Level];
+	if(pVisual)
+		*pVisual = pEntry->m_aVisual[Spec.m_Level];
+	return true;
+}
+
+WeaponDefinitionId WeaponLuaStaticId(int StaticType)
+{
+	if(StaticType < 0 || StaticType >= NUM_STATIC_WEAPONS || !WeaponLuaInitialize(0, 0))
+		return WeaponDefinitionId::Invalid;
+	return gs_aOfficialStaticId[StaticType];
+}
+
+WeaponDefinitionId WeaponLuaModularId(int Part1, int Part2)
+{
+	if(Part1 <= 0 || Part1 > NUM_PART1 || Part2 <= 0 || Part2 >= PART2_END || !WeaponLuaInitialize(0, 0))
+		return WeaponDefinitionId::Invalid;
+	return gs_aaOfficialModularId[Part1][Part2];
 }
 
 bool WeaponLuaTryStableId(const char *pStableId, WeaponDefinitionId *pId)

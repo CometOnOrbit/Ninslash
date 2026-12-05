@@ -61,6 +61,32 @@ void CTurret::SetAngle(vec2 Direction)
 	m_Target = Direction;
 }
 
+void CTurret::ClearWeapon()
+{
+	if(m_pWeapon)
+	{
+		m_pWeapon->Clear();
+		m_pWeapon = 0;
+	}
+}
+
+void CTurret::TriggerDestroy()
+{
+	if(m_Stored || m_MarkedForDestroy)
+		return;
+	ClearWeapon();
+	if(m_PveTransient)
+	{
+		GameServer()->m_World.DestroyEntity(this);
+		return;
+	}
+	RefundPveKit();
+	GameServer()->CreateExplosion(m_Pos + vec2(0, -50 * m_FlipY),
+								  CAttackSource::Building(m_DamageOwner, m_Type));
+	GameServer()->CreateSound(m_Pos + vec2(0, -50 * m_FlipY), SOUND_GRENADE_EXPLODE);
+	GameServer()->m_World.DestroyEntity(this);
+}
+
 void CTurret::Tick()
 {
 	if(m_Life < 30)
@@ -72,12 +98,7 @@ void CTurret::Tick()
 	{
 		m_DeathTimer--;
 		if(m_Life <= 0 && m_DeathTimer <= 0)
-		{
-			GameServer()->CreateExplosion(m_Pos + vec2(0, -50 * m_FlipY),
-										  CAttackSource::Building(m_DamageOwner, m_Type));
-			GameServer()->CreateSound(m_Pos + vec2(0, -50 * m_FlipY), SOUND_GRENADE_EXPLODE);
-			GameServer()->m_World.DestroyEntity(this);
-		}
+			TriggerDestroy();
 		return;
 	}
 
@@ -141,6 +162,9 @@ void CTurret::Tick()
 
 bool CTurret::Fire()
 {
+	if(!m_pWeapon)
+		return false;
+
 	vec2 TurretPos = m_Pos + vec2(0, 10 - 45.0f * m_FlipY);
 	float Angle = (m_Angle + 90) / (180 / pi);
 
@@ -164,21 +188,15 @@ bool CTurret::Target()
 	if(m_TargetIndex >= 0 && m_TargetIndex < MAX_CHARACTERS)
 	{
 		CCharacter *pCharacter = GameServer()->GetCoreChar(m_TargetIndex);
-		if(!pCharacter)
+		if(!pCharacter || !pCharacter->IsAlive())
 			return false;
 
-		if(!pCharacter->IsAlive())
-			return false;
-
-		int Distance = distance(pCharacter->m_Pos, TurretPos);
-
-		if(Distance < 900 && !GameServer()->Collision()->FastIntersectLine(pCharacter->m_Pos, TurretPos))
+		const vec2 Delta = pCharacter->m_Pos - TurretPos;
+		if(dot(Delta, Delta) < 900.0f * 900.0f && !GameServer()->Collision()->FastIntersectLine(pCharacter->m_Pos, TurretPos))
 		{
 			m_Target = TurretPos - ((pCharacter->m_Pos + vec2(0, -64)) + pCharacter->GetCore().m_Vel * 2.0f);
 			return true;
 		}
-		else
-			return false;
 	}
 
 	return false;
@@ -187,22 +205,28 @@ bool CTurret::Target()
 bool CTurret::FindTarget()
 {
 	m_TargetIndex = -1;
+	if(!m_pWeapon)
+		return false;
+
 	CCharacter *pClosestCharacter = 0;
-	int ClosestDistance = 0;
+	float ClosestDistSq = 0.0f;
+	const float MaxRange = (float)m_pWeapon->GetWeaponProfile().m_Combat.m_AiAttackRange;
+	const float MaxRangeSq = MaxRange * MaxRange;
 	vec2 TurretPos = m_Pos + vec2(0, -50 * m_FlipY);
+	const bool IsTeamplay = GameServer()->m_pController->IsTeamplay();
+	const bool IsCoop = GameServer()->m_pController->IsCoop();
 
 	for(CCharacter *pCharacter = (CCharacter *)GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_CHARACTER);
 		pCharacter;
 		pCharacter = (CCharacter *)pCharacter->TypeNext())
 	{
-		if(pCharacter->GetTeam() == m_Team && GameServer()->m_pController->IsTeamplay())
+		if(IsTeamplay && pCharacter->GetTeam() == m_Team)
 			continue;
 
-		if((!pCharacter->IsAlive() || pCharacter->GetCID() == m_OwnerPlayer) &&
-		   !GameServer()->m_pController->IsTeamplay())
+		if(!IsTeamplay && (!pCharacter->IsAlive() || pCharacter->GetCID() == m_OwnerPlayer))
 			continue;
 
-		if(GameServer()->m_pController->IsCoop())
+		if(IsCoop)
 		{
 			if(!pCharacter->m_IsBot && m_Team >= 0)
 				continue;
@@ -214,23 +238,18 @@ bool CTurret::FindTarget()
 		if(pCharacter->Invisible())
 			continue;
 
-		int Distance = distance(pCharacter->m_Pos, TurretPos);
-		if(Distance < m_pWeapon->GetWeaponProfile().m_Combat.m_AiAttackRange &&
+		const vec2 Delta = pCharacter->m_Pos - TurretPos;
+		const float DistSq = dot(Delta, Delta);
+		if(DistSq < MaxRangeSq && (!pClosestCharacter || DistSq < ClosestDistSq) &&
 		   !GameServer()->Collision()->FastIntersectLine(pCharacter->m_Pos, TurretPos))
 		{
-			if(!pClosestCharacter || Distance < ClosestDistance)
-			{
-				pClosestCharacter = pCharacter;
-				ClosestDistance = Distance;
-				m_TargetIndex = pCharacter->CoreIndex();
-			}
+			pClosestCharacter = pCharacter;
+			ClosestDistSq = DistSq;
+			m_TargetIndex = pCharacter->CoreIndex();
 		}
 	}
 
-	if(pClosestCharacter)
-		return true;
-
-	return false;
+	return pClosestCharacter != 0;
 }
 
 void CTurret::TickPaused()
@@ -269,7 +288,7 @@ void CTurret::Snap(int SnappingClient)
 	}
 
 	pP->m_Status = m_Status;
-	pP->m_WeaponDefinitionId = static_cast<int>(m_pWeapon->GetWeaponSpec().m_DefinitionId);
-	pP->m_WeaponLevel = m_pWeapon->GetWeaponSpec().m_Level;
+	pP->m_WeaponDefinitionId = m_pWeapon ? static_cast<int>(m_pWeapon->GetWeaponSpec().m_DefinitionId) : 0;
+	pP->m_WeaponLevel = m_pWeapon ? m_pWeapon->GetWeaponSpec().m_Level : 0;
 	pP->m_AttackTick = m_AttackTick;
 }

@@ -88,6 +88,7 @@ void CGameContext::Construct(int Resetting)
 	m_ExpeditionReady = false;
 	m_ExpeditionSave.Reset();
 	m_VoteCloseTime = 0;
+	m_VoteCreator = -1;
 	m_pVoteOptionFirst = 0;
 	m_pVoteOptionLast = 0;
 	m_NumVoteOptions = 0;
@@ -433,18 +434,19 @@ void CGameContext::CreateVisionBurst(vec2 Pos, int Kind, float Radius)
 	// is a global light pulse, and the client-side cl_lighting preference must
 	// not be able to hide a server-authored gameplay effect.
 	const float EffectRadius = clamp(Radius, 1.0f, 2048.0f);
+	const float EffectRadiusSq = EffectRadius * EffectRadius;
 	const int DurationTicks = EventKind == 0 ? (int)(3.0f * Server()->TickSpeed()) :
 		(int)(5.0f * Server()->TickSpeed());
 
-	for(int ClientID = 0; ClientID < MAX_CLIENTS; ++ClientID)
+	for(int CoreIdx = 0; CoreIdx < MAX_CHARACTERS; ++CoreIdx)
 	{
-		CPlayer *pPlayer = m_apPlayers[ClientID];
-		CCharacter *pCharacter = pPlayer ? pPlayer->GetCharacter() : 0;
-		if(!pPlayer || !pCharacter || !pCharacter->IsAlive())
+		CCharacter *pCharacter = GetCoreChar(CoreIdx);
+		if(!pCharacter || !pCharacter->IsAlive())
 			continue;
 
-		const float Distance = distance(Pos, pCharacter->m_Pos);
-		if(Distance > EffectRadius)
+		const vec2 Delta = pCharacter->m_Pos - Pos;
+		const float DistSq = dot(Delta, Delta);
+		if(DistSq > EffectRadiusSq)
 			continue;
 
 		// Platforms are deliberately transparent to vision effects. Solid walls,
@@ -458,22 +460,29 @@ void CGameContext::CreateVisionBurst(vec2 Pos, int Kind, float Radius)
 			true) != 0)
 			continue;
 
+		const float Distance = sqrtf(DistSq);
 		const float Falloff = clamp(1.0f - Distance / EffectRadius, 0.0f, 1.0f);
-		if(EventKind == 0)
+		const int FlashTicks = max(1, (int)(DurationTicks * Falloff));
+		const int SuppressTicks = EventKind == 0 ? FlashTicks : DurationTicks;
+
+		if(CPlayer *pPlayer = pCharacter->GetPlayer())
 		{
-			// Keep the pulse strongest at the epicentre and shorten it at the edge;
-			// the maximum duration is exactly three seconds.
-			const int FlashTicks = max(1, (int)(DurationTicks * Falloff));
-			const int Alpha = clamp((int)(255.0f * Falloff), 24, 255);
-			pPlayer->ApplyFlashEffect(FlashTicks, Alpha);
-		}
-		else
-		{
-			pPlayer->ApplyBlindEffect(DurationTicks);
+			if(EventKind == 0)
+			{
+				const int Alpha = clamp((int)(255.0f * Falloff), 24, 255);
+				pPlayer->ApplyFlashEffect(FlashTicks, Alpha);
+			}
+			else
+			{
+				pPlayer->ApplyBlindEffect(DurationTicks);
+			}
+
+			if(pPlayer->m_pAI)
+				pPlayer->m_pAI->SetVisionSuppressed(true);
 		}
 
-		if(pPlayer->m_pAI)
-			pPlayer->m_pAI->SetVisionSuppressed(true);
+		if(pCharacter->m_pAI)
+			pCharacter->m_pAI->SuppressVisionUntil(Server()->Tick() + SuppressTicks);
 	}
 }
 
@@ -593,7 +602,7 @@ bool CGameContext::AddBlock(int Type, vec2 Pos, int Owner, int KitCost)
 	for(int i = 0; i < Num; ++i)
 	{
 		CBlock *pTarget = apEnts[i];
-		pTarget->Destroy();
+		pTarget->MarkForDestroy();
 	}
 
 	// add new one
@@ -712,13 +721,14 @@ bool CGameContext::AddBuilding(int Kit, vec2 Pos, int Owner, int PaidCost)
 		return true;
 	}
 
+	const bool ValidOwner = Owner >= 0 && Owner < MAX_CLIENTS && m_apPlayers[Owner];
+	const int OwnerTeam = ValidOwner
+		? (m_pController->IsTeamplay() ? m_apPlayers[Owner]->GetTeam() : m_apPlayers[Owner]->GetCID())
+		: TEAM_NEUTRAL;
+
 	if(Kit == BUILDABLE_LIGHTNINGWALL)
 	{
-		int Team = m_apPlayers[Owner]->GetTeam();
-		if(!m_pController->IsTeamplay())
-			Team = m_apPlayers[Owner]->GetCID();
-
-		CBuilding *pBuilding = new CBuilding(&m_World, Pos + vec2(0, -14), BUILDING_LIGHTNINGWALL, Team);
+		CBuilding *pBuilding = new CBuilding(&m_World, Pos + vec2(0, -14), BUILDING_LIGHTNINGWALL, OwnerTeam);
 		pBuilding->m_PveBuilder = Owner;
 		pBuilding->m_PveKitCost = PaidCost;
 		return true;
@@ -726,11 +736,7 @@ bool CGameContext::AddBuilding(int Kit, vec2 Pos, int Owner, int PaidCost)
 
 	if(Kit == BUILDABLE_TESLACOIL)
 	{
-		int Team = m_apPlayers[Owner]->GetTeam();
-		if(!m_pController->IsTeamplay())
-			Team = m_apPlayers[Owner]->GetCID();
-
-		CTeslacoil *Tesla = new CTeslacoil(&m_World, Pos + vec2(0, +35), Team, Owner);
+		CTeslacoil *Tesla = new CTeslacoil(&m_World, Pos + vec2(0, +35), OwnerTeam, Owner);
 		Tesla->m_DamageOwner = Owner;
 		Tesla->m_PveBuilder = Owner;
 		Tesla->m_PveKitCost = PaidCost;
@@ -739,11 +745,7 @@ bool CGameContext::AddBuilding(int Kit, vec2 Pos, int Owner, int PaidCost)
 
 	if(Kit == BUILDABLE_GENERATOR)
 	{
-		int Team = m_apPlayers[Owner]->GetTeam();
-		if(!m_pController->IsTeamplay())
-			Team = m_apPlayers[Owner]->GetCID();
-
-		CBuilding *pBuilding = new CBuilding(&m_World, Pos + vec2(0, -34), BUILDING_GENERATOR, Team);
+		CBuilding *pBuilding = new CBuilding(&m_World, Pos + vec2(0, -34), BUILDING_GENERATOR, OwnerTeam);
 		pBuilding->m_PveBuilder = Owner;
 		pBuilding->m_PveKitCost = PaidCost;
 		return true;
@@ -886,9 +888,9 @@ void CGameContext::CreateMeleeHit(
 
 	// buildings
 	{
-		CBuilding *apEnts[MAX_CLIENTS];
+		CBuilding *apEnts[64];
 		int Num =
-			m_World.FindEntities(Pos, ProximityRadius, (CEntity **)apEnts, MAX_CLIENTS, CGameWorld::ENTTYPE_BUILDING);
+			m_World.FindEntities(Pos, ProximityRadius, (CEntity **)apEnts, 64, CGameWorld::ENTTYPE_BUILDING);
 
 		for(int i = 0; i < Num; ++i)
 		{
@@ -952,9 +954,9 @@ void CGameContext::CreateMeleeHit(
 
 	// droids & walkers
 	{
-		CDroid *apEnts[MAX_CLIENTS];
+		CDroid *apEnts[64];
 		int Num =
-			m_World.FindEntities(Pos, ProximityRadius, (CEntity **)apEnts, MAX_CLIENTS, CGameWorld::ENTTYPE_DROID);
+			m_World.FindEntities(Pos, ProximityRadius, (CEntity **)apEnts, 64, CGameWorld::ENTTYPE_DROID);
 
 		for(int i = 0; i < Num; ++i)
 		{
@@ -1216,42 +1218,41 @@ void CGameContext::CreateExplosion(vec2 Pos, const CAttackSource &Source, float 
 	if(!ExplosionDamage)
 		return;
 
-	CCharacter *apEnts[MAX_CHARACTERS];
 	float Radius = Combat.m_ExplosionSize * 0.7f;
 	if(m_pPveDirector)
 		Radius = m_pPveDirector->ModifyExplosionRadius(Owner, Radius);
-	// const float InnerRadius = Radius < 200.0f ? Radius*(0.5f + (200.0f-Radius)/400.0f) : Radius*0.5f;
+	if(Radius <= 0.0f)
+		return;
 	const float InnerRadius = Radius * 0.5f;
+	const float FalloffDenom = max(0.001f, Radius - InnerRadius);
+
+	auto CalcExplosionImpact = [&](vec2 TargetPos, vec2 &OutForceDir) -> float
+	{
+		const vec2 Diff = TargetPos - Pos - vec2(0, 8);
+		const float Dist = length(Diff);
+		OutForceDir = Dist > 0.0f ? (Diff / Dist) : vec2(0, 1);
+		const float Falloff = 1.0f - clamp((Dist - InnerRadius) / FalloffDenom, 0.0f, 1.0f);
+		return ExplosionDamage * Falloff;
+	};
 
 	DamageBlocks(Pos, ExplosionDamage * 0.5f, Radius * 0.8f);
 
+	CCharacter *apEnts[MAX_CHARACTERS];
 	int Num = m_World.FindEntities(Pos, Radius, (CEntity **)apEnts, MAX_CHARACTERS, CGameWorld::ENTTYPE_CHARACTER);
 	for(int i = 0; i < Num; i++)
 	{
-		vec2 Diff = apEnts[i]->m_Pos - Pos - vec2(0, 8);
-		vec2 ForceDir(0, 1);
-		float l = length(Diff);
-		if(l)
-			ForceDir = Diff / l;
-		l = 1 - clamp((l - InnerRadius) / (Radius - InnerRadius), 0.0f, 1.0f);
-		float Dmg = ExplosionDamage * l;
-
+		vec2 ForceDir;
+		const float Dmg = CalcExplosionImpact(apEnts[i]->m_Pos, ForceDir);
 		if((int)Dmg && Dmg > 0.0f)
 			apEnts[i]->TakeDamage(Source, (int)Dmg * Dmg2, ForceDir * Dmg * 0.3f, vec2(0, 0));
 	}
 
-	CBuilding *apBuildings[32];
-	Num = m_World.FindEntities(Pos, Radius, (CEntity **)apBuildings, 32, CGameWorld::ENTTYPE_BUILDING);
+	CBuilding *apBuildings[64];
+	Num = m_World.FindEntities(Pos, Radius, (CEntity **)apBuildings, 64, CGameWorld::ENTTYPE_BUILDING);
 	for(int i = 0; i < Num; i++)
 	{
-		vec2 Diff = apBuildings[i]->m_Pos - Pos - vec2(0, 8);
-		vec2 ForceDir(0, 1);
-		float l = length(Diff);
-		if(l)
-			ForceDir = Diff / l;
-		l = 1 - clamp((l - InnerRadius) / (Radius - InnerRadius), 0.0f, 1.0f);
-		float Dmg = ExplosionDamage * l;
-
+		vec2 ForceDir;
+		const float Dmg = CalcExplosionImpact(apBuildings[i]->m_Pos, ForceDir);
 		if((int)Dmg && Dmg > 0.0f)
 			apBuildings[i]->TakeDamage((int)Dmg * Dmg2, Source, ForceDir * Dmg * 0.3f);
 	}
@@ -1259,18 +1260,11 @@ void CGameContext::CreateExplosion(vec2 Pos, const CAttackSource &Source, float 
 	// ball
 	if(m_pController->m_pBall)
 	{
-		vec2 BPos = m_pController->m_pBall->m_Pos;
-		vec2 Diff = BPos - Pos - vec2(0, 8);
-		vec2 ForceDir(0, 1);
-		float l = length(Diff);
-		if(l)
-			ForceDir = Diff / l;
-		l = 1 - clamp((l - InnerRadius) / (Radius - InnerRadius), 0.0f, 1.0f);
-		float Dmg = ExplosionDamage * l;
-
+		vec2 ForceDir;
+		const float Dmg = CalcExplosionImpact(m_pController->m_pBall->m_Pos, ForceDir);
 		if((int)Dmg && Dmg > 0.0f)
 		{
-			m_pController->m_pBall->AddForce(ForceDir * Dmg * 0.3f); //
+			m_pController->m_pBall->AddForce(ForceDir * Dmg * 0.3f);
 			m_pController->m_LastBallToucher = Owner;
 		}
 	}
@@ -1280,37 +1274,24 @@ void CGameContext::CreateExplosion(vec2 Pos, const CAttackSource &Source, float 
 		Num = m_World.FindEntities(Pos, Radius, (CEntity **)apPickups, 64, CGameWorld::ENTTYPE_PICKUP);
 		for(int i = 0; i < Num; i++)
 		{
-			vec2 Diff = apPickups[i]->m_Pos - Pos - vec2(0, 8);
-			vec2 ForceDir(0, 1);
-			float l = length(Diff);
-			if(l)
-				ForceDir = Diff / l;
-			l = 1 - clamp((l - InnerRadius) / (Radius - InnerRadius), 0.0f, 1.0f);
-			float Dmg = ExplosionDamage * l;
-
+			vec2 ForceDir;
+			const float Dmg = CalcExplosionImpact(apPickups[i]->m_Pos, ForceDir);
 			if((int)Dmg && Dmg > 0.0f)
-				apPickups[i]->AddForce(ForceDir * Dmg * 0.3f); //
+				apPickups[i]->AddForce(ForceDir * Dmg * 0.3f);
 		}
 	}
 
-	CDroid *apDEnts[MAX_CLIENTS];
-	int DNum = m_World.FindEntities(Pos, Radius, (CEntity **)apDEnts, MAX_CLIENTS, CGameWorld::ENTTYPE_DROID);
+	CDroid *apDEnts[64];
+	int DNum = m_World.FindEntities(Pos, Radius, (CEntity **)apDEnts, 64, CGameWorld::ENTTYPE_DROID);
 
 	for(int i = 0; i < DNum; ++i)
 	{
 		CDroid *pTarget = apDEnts[i];
-
 		if(pTarget->m_Health <= 0)
 			continue;
 
-		vec2 Diff = pTarget->m_Pos - Pos - vec2(0, 8);
-		vec2 ForceDir(0, 1);
-		float l = length(Diff);
-		if(l)
-			ForceDir = Diff / l;
-		l = 1 - clamp((l - InnerRadius) / (Radius - InnerRadius), 0.0f, 1.0f);
-		float Dmg = ExplosionDamage * l;
-
+		vec2 ForceDir;
+		const float Dmg = CalcExplosionImpact(pTarget->m_Pos, ForceDir);
 		if((int)Dmg && Dmg > 0.0f)
 			pTarget->TakeDamage(ForceDir * Dmg * 0.3f, (int)Dmg * Dmg2, Source, vec2(0, 0));
 	}
@@ -1493,7 +1474,9 @@ void CGameContext::SendChat(int ChatterClientID, int Mode, const char *pText, in
 		// pack one for the recording only
 		Server()->SendPackMsg(&Msg, MSGFLAG_VITAL | MSGFLAG_NOSEND, -1);
 
-		int Team = ChatterClientID >= 0 && ChatterClientID < MAX_CLIENTS ? m_apPlayers[ChatterClientID]->GetTeam() : -1;
+		int Team = (ChatterClientID >= 0 && ChatterClientID < MAX_CLIENTS && m_apPlayers[ChatterClientID])
+					   ? m_apPlayers[ChatterClientID]->GetTeam()
+					   : -1;
 		// send to the clients
 		for(int i = 0; i < MAX_CLIENTS; i++)
 		{
@@ -2131,30 +2114,43 @@ void CGameContext::SendMusicThreat(int ClientID)
 		if(Dist < 100.0f)
 			Dist = 100.0f;
 
-		float HealthRatio = (float)pDroid->m_Health / (float)pDroid->m_MaxHealth;
+		float HealthRatio = (float)pDroid->m_Health / (float)max(1, pDroid->m_MaxHealth);
 		TotalThreat += ThreatPower * HealthRatio / Dist;
 	}
 
-	// find nearby AI-controlled enemy characters
-	for(int i = 0; i < MAX_CLIENTS; i++)
+	// find nearby AI-controlled enemy characters (including PvE NPCs)
+	const int ClientTeam = m_apPlayers[ClientID] ? m_apPlayers[ClientID]->GetTeam() : TEAM_SPECTATORS;
+	for(int CoreIdx = 0; CoreIdx < MAX_CHARACTERS; CoreIdx++)
 	{
-		if(!m_apPlayers[i] || !m_apPlayers[i]->m_pAI)
-			continue;
-		if(!m_pController->ArePlayersEnemies(ClientID, i))
-			continue;
-
-		CCharacter *pEnemy = GetPlayerChar(i);
+		CCharacter *pEnemy = GetCoreChar(CoreIdx);
 		if(!pEnemy || pEnemy->m_HiddenHealth <= 0)
 			continue;
 
-		float Dist = distance(PlayerPos, pEnemy->m_Pos);
-		if(Dist > 3500.0f)
+		CAI *pAI = pEnemy->m_pAI ? pEnemy->m_pAI : (pEnemy->GetPlayer() ? pEnemy->GetPlayer()->m_pAI : 0);
+		if(!pAI)
 			continue;
-		if(Dist < 100.0f)
-			Dist = 100.0f;
 
-		float ThreatPower = m_apPlayers[i]->m_pAI->PowerLevel() / 5.0f;
-		float HealthRatio = (float)pEnemy->m_HiddenHealth / (float)pEnemy->m_MaxHealth;
+		if(CoreIdx < MAX_CLIENTS)
+		{
+			if(!m_pController->ArePlayersEnemies(ClientID, CoreIdx))
+				continue;
+		}
+		else
+		{
+			if(m_pController->IsCoop() && !pEnemy->m_IsBot)
+				continue;
+			if(m_pController->IsTeamplay() && pEnemy->GetTeam() == ClientTeam)
+				continue;
+		}
+
+		const vec2 Delta = pEnemy->m_Pos - PlayerPos;
+		const float DistSq = dot(Delta, Delta);
+		if(DistSq > 3500.0f * 3500.0f)
+			continue;
+		const float Dist = max(100.0f, sqrtf(DistSq));
+
+		const float ThreatPower = max(1, pAI->PowerLevel()) / 5.0f;
+		const float HealthRatio = (float)pEnemy->m_HiddenHealth / (float)max(1, pEnemy->m_MaxHealth);
 		TotalThreat += ThreatPower * HealthRatio / Dist;
 	}
 
@@ -2239,7 +2235,7 @@ void CGameContext::OnTick()
 					// check for more players with the same ip (only use the vote of the one who voted first)
 					for(int j = i + 1; j < MAX_CLIENTS; ++j)
 					{
-						if(!m_apPlayers[j] || IsBot(i) || aVoteChecked[j] || str_comp(aaBuf[j], aaBuf[i]))
+						if(!m_apPlayers[j] || IsBot(j) || aVoteChecked[j] || str_comp(aaBuf[j], aaBuf[i]))
 							continue;
 
 						aVoteChecked[j] = true;
@@ -2271,7 +2267,7 @@ void CGameContext::OnTick()
 				EndVote();
 				SendChatTarget(-1, "Vote passed");
 
-				if(m_apPlayers[m_VoteCreator])
+				if(m_VoteCreator >= 0 && m_VoteCreator < MAX_CLIENTS && m_apPlayers[m_VoteCreator])
 					m_apPlayers[m_VoteCreator]->m_LastVoteCall = 0;
 			}
 			else if(m_VoteEnforce == VOTE_ENFORCE_NO || time_get() > m_VoteCloseTime)
@@ -3022,7 +3018,8 @@ void CGameContext::OnMessage(int MsgID, CUnpacker *pUnpacker, int ClientID)
 
 			pPlayer->m_LastSetSpectatorMode = Server()->Tick();
 			if(pMsg->m_SpectatorID != SPEC_FREEVIEW &&
-			   (!m_apPlayers[pMsg->m_SpectatorID] || m_apPlayers[pMsg->m_SpectatorID]->GetTeam() == TEAM_SPECTATORS))
+			   (pMsg->m_SpectatorID < 0 || pMsg->m_SpectatorID >= MAX_CLIENTS || !m_apPlayers[pMsg->m_SpectatorID] ||
+				m_apPlayers[pMsg->m_SpectatorID]->GetTeam() == TEAM_SPECTATORS))
 				SendChatTarget(ClientID, "Invalid spectator id used");
 			else
 				pPlayer->m_SpectatorID = pMsg->m_SpectatorID;
@@ -3177,94 +3174,43 @@ void CGameContext::OnMessage(int MsgID, CUnpacker *pUnpacker, int ClientID)
 			CNetMsg_Sv_VoteClearOptions ClearMsg;
 			Server()->SendPackMsg(&ClearMsg, MSGFLAG_VITAL, ClientID);
 
-			CNetMsg_Sv_VoteOptionListAdd OptionMsg;
-			int NumOptions = 0;
-			OptionMsg.m_pDescription0 = "";
-			OptionMsg.m_pDescription1 = "";
-			OptionMsg.m_pDescription2 = "";
-			OptionMsg.m_pDescription3 = "";
-			OptionMsg.m_pDescription4 = "";
-			OptionMsg.m_pDescription5 = "";
-			OptionMsg.m_pDescription6 = "";
-			OptionMsg.m_pDescription7 = "";
-			OptionMsg.m_pDescription8 = "";
-			OptionMsg.m_pDescription9 = "";
-			OptionMsg.m_pDescription10 = "";
-			OptionMsg.m_pDescription11 = "";
-			OptionMsg.m_pDescription12 = "";
-			OptionMsg.m_pDescription13 = "";
-			OptionMsg.m_pDescription14 = "";
-			CVoteOptionServer *pCurrent = m_pVoteOptionFirst;
-			while(pCurrent)
+			static const char *CNetMsg_Sv_VoteOptionListAdd::*const s_apDescFields[15] = {
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription0,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription1,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription2,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription3,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription4,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription5,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription6,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription7,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription8,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription9,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription10,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription11,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription12,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription13,
+				&CNetMsg_Sv_VoteOptionListAdd::m_pDescription14,
+			};
+			auto ResetOptionMsg = [&](CNetMsg_Sv_VoteOptionListAdd &Msg)
 			{
-				switch(NumOptions++)
+				Msg.m_NumOptions = 0;
+				for(int k = 0; k < 15; ++k)
+					Msg.*s_apDescFields[k] = "";
+			};
+
+			CNetMsg_Sv_VoteOptionListAdd OptionMsg;
+			ResetOptionMsg(OptionMsg);
+			int NumOptions = 0;
+			for(CVoteOptionServer *pCurrent = m_pVoteOptionFirst; pCurrent; pCurrent = pCurrent->m_pNext)
+			{
+				OptionMsg.*s_apDescFields[NumOptions++] = pCurrent->m_aDescription;
+				if(NumOptions == 15)
 				{
-					case 0:
-						OptionMsg.m_pDescription0 = pCurrent->m_aDescription;
-						break;
-					case 1:
-						OptionMsg.m_pDescription1 = pCurrent->m_aDescription;
-						break;
-					case 2:
-						OptionMsg.m_pDescription2 = pCurrent->m_aDescription;
-						break;
-					case 3:
-						OptionMsg.m_pDescription3 = pCurrent->m_aDescription;
-						break;
-					case 4:
-						OptionMsg.m_pDescription4 = pCurrent->m_aDescription;
-						break;
-					case 5:
-						OptionMsg.m_pDescription5 = pCurrent->m_aDescription;
-						break;
-					case 6:
-						OptionMsg.m_pDescription6 = pCurrent->m_aDescription;
-						break;
-					case 7:
-						OptionMsg.m_pDescription7 = pCurrent->m_aDescription;
-						break;
-					case 8:
-						OptionMsg.m_pDescription8 = pCurrent->m_aDescription;
-						break;
-					case 9:
-						OptionMsg.m_pDescription9 = pCurrent->m_aDescription;
-						break;
-					case 10:
-						OptionMsg.m_pDescription10 = pCurrent->m_aDescription;
-						break;
-					case 11:
-						OptionMsg.m_pDescription11 = pCurrent->m_aDescription;
-						break;
-					case 12:
-						OptionMsg.m_pDescription12 = pCurrent->m_aDescription;
-						break;
-					case 13:
-						OptionMsg.m_pDescription13 = pCurrent->m_aDescription;
-						break;
-					case 14:
-					{
-						OptionMsg.m_pDescription14 = pCurrent->m_aDescription;
-						OptionMsg.m_NumOptions = NumOptions;
-						Server()->SendPackMsg(&OptionMsg, MSGFLAG_VITAL, ClientID);
-						OptionMsg = CNetMsg_Sv_VoteOptionListAdd();
-						NumOptions = 0;
-						OptionMsg.m_pDescription1 = "";
-						OptionMsg.m_pDescription2 = "";
-						OptionMsg.m_pDescription3 = "";
-						OptionMsg.m_pDescription4 = "";
-						OptionMsg.m_pDescription5 = "";
-						OptionMsg.m_pDescription6 = "";
-						OptionMsg.m_pDescription7 = "";
-						OptionMsg.m_pDescription8 = "";
-						OptionMsg.m_pDescription9 = "";
-						OptionMsg.m_pDescription10 = "";
-						OptionMsg.m_pDescription11 = "";
-						OptionMsg.m_pDescription12 = "";
-						OptionMsg.m_pDescription13 = "";
-						OptionMsg.m_pDescription14 = "";
-					}
+					OptionMsg.m_NumOptions = NumOptions;
+					Server()->SendPackMsg(&OptionMsg, MSGFLAG_VITAL, ClientID);
+					ResetOptionMsg(OptionMsg);
+					NumOptions = 0;
 				}
-				pCurrent = pCurrent->m_pNext;
 			}
 			if(NumOptions > 0)
 			{
@@ -4011,6 +3957,8 @@ void CGameContext::CreateEntitiesForBlock(int block)
 		for(int x = 0; x < m_Collision.GetChunkSize(); x++)
 		{
 			int xx = m_Collision.GetModularPos(x + OffX);
+			if(xx < 0 || xx >= pTileMap->m_Width)
+				continue;
 			int Index = pTiles[y * pTileMap->m_Width + xx].m_Index;
 
 			if(Index - ENTITY_OFFSET == ENTITY_SPAWN && m_pBlockEntities)
@@ -4961,16 +4909,16 @@ vec2 CGameContext::GetNearHumanSpawnPos(bool AllowVision)
 			{
 				vec2 PlayerPos = m_apPlayers[i]->GetCharacter()->m_Pos;
 
-				if(!AllowVision && abs(Pos.x - PlayerPos.x) < 1200 && abs(Pos.x - PlayerPos.x) < 900)
+				if(!AllowVision && abs(Pos.x - PlayerPos.x) < 1200 && abs(Pos.y - PlayerPos.y) < 900)
 				{
 					Valid = false;
 					break;
 				}
 				else
 				{
-
-					if(distance(Pos, PlayerPos) < MinDist)
-						MinDist = distance(Pos, PlayerPos);
+					const int d = distance(Pos, PlayerPos);
+					if(d < MinDist)
+						MinDist = d;
 				}
 			}
 		}
@@ -5011,16 +4959,16 @@ vec2 CGameContext::GetFarHumanSpawnPos(bool AllowVision)
 			{
 				vec2 PlayerPos = m_apPlayers[i]->GetCharacter()->m_Pos;
 
-				if(!AllowVision && abs(Pos.x - PlayerPos.x) < 1200 && abs(Pos.x - PlayerPos.x) < 900)
+				if(!AllowVision && abs(Pos.x - PlayerPos.x) < 1200 && abs(Pos.y - PlayerPos.y) < 900)
 				{
 					Valid = false;
 					break;
 				}
 				else
 				{
-
-					if(distance(Pos, PlayerPos) > MaxDist)
-						MaxDist = distance(Pos, PlayerPos);
+					const int d = distance(Pos, PlayerPos);
+					if(d > MaxDist)
+						MaxDist = d;
 				}
 			}
 		}

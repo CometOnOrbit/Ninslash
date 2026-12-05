@@ -115,7 +115,7 @@ bool CSkitterMatriarch::AcquireTarget(bool NeedSight)
 	float Closest = 0.0f;
 	const float RangeX = NeedSight ? 1100.0f : 1400.0f;
 	const float RangeY = NeedSight ? 600.0f : 760.0f;
-	for(int i = 0; i < MAX_CHARACTERS; i++)
+	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		CCharacter *pCharacter = GameServer()->GetPlayerChar(i);
 		if(!pCharacter || !pCharacter->IsAlive() || pCharacter->Invisible() || pCharacter->m_IsBot)
@@ -148,13 +148,17 @@ int CSkitterMatriarch::ScaleDamage(int Dmg)
 int CSkitterMatriarch::HurtPlayers(vec2 Pos, float Radius, int Dmg, float Knock, float Lift)
 {
 	Dmg = ScaleDamage(Dmg);
-	CCharacter *apEnts[MAX_CHARACTERS];
-	const int Num = GameServer()->m_World.FindEntities(Pos, Radius, (CEntity **)apEnts, MAX_CHARACTERS, CGameWorld::ENTTYPE_CHARACTER);
 	int Hits = 0;
-	for(int i = 0; i < Num; i++)
+	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
-		CCharacter *pChr = apEnts[i];
+		CCharacter *pChr = GameServer()->GetPlayerChar(i);
 		if(!pChr || !pChr->IsAlive() || pChr->m_IsBot)
+			continue;
+		const float Range = Radius + pChr->m_ProximityRadius;
+		const float RangeSq = Range * Range;
+		const vec2 BodyDelta = pChr->m_Pos - Pos;
+		const vec2 HeadDelta = pChr->m_Pos + vec2(0, -27) - Pos;
+		if(Radius > 0.0f && dot(BodyDelta, BodyDelta) >= RangeSq && dot(HeadDelta, HeadDelta) >= RangeSq)
 			continue;
 		vec2 Diff = pChr->m_Pos - Pos;
 		const float Len = length(Diff);
@@ -171,14 +175,10 @@ int CSkitterMatriarch::HurtPlayers(vec2 Pos, float Radius, int Dmg, float Knock,
 int CSkitterMatriarch::HurtSegment(vec2 From, vec2 To, float Radius, int Dmg, float Knock)
 {
 	Dmg = ScaleDamage(Dmg);
-	CCharacter *apEnts[MAX_CHARACTERS];
-	const vec2 Mid = (From + To) * 0.5f;
-	const int Num = GameServer()->m_World.FindEntities(
-		Mid, distance(From, To) * 0.5f + Radius + 30.0f, (CEntity **)apEnts, MAX_CHARACTERS, CGameWorld::ENTTYPE_CHARACTER);
 	int Hits = 0;
-	for(int i = 0; i < Num; i++)
+	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
-		CCharacter *pChr = apEnts[i];
+		CCharacter *pChr = GameServer()->GetPlayerChar(i);
 		if(!pChr || !pChr->IsAlive() || pChr->m_IsBot)
 			continue;
 		if(distance(closest_point_on_line(From, To, pChr->m_Pos), pChr->m_Pos) > Radius + 14.0f)
@@ -252,8 +252,11 @@ int CSkitterMatriarch::AddShot(int Kind, vec2 Pos, vec2 Vel)
 	}
 	if(Slot < 0)
 		return -1;
+	const int ID = Server()->SnapNewID();
+	if(ID < 0)
+		return -1;
 	CShot &s = m_aShots[Slot];
-	s.m_ID = Server()->SnapNewID();
+	s.m_ID = ID;
 	s.m_Kind = Kind;
 	s.m_Pos = Pos;
 	s.m_Vel = Vel;
@@ -337,7 +340,7 @@ void CSkitterMatriarch::TickShots()
 			}
 			if(s.m_Life % 12)
 				continue;
-			for(int c = 0; c < MAX_CHARACTERS; c++)
+			for(int c = 0; c < MAX_CLIENTS; c++)
 			{
 				CCharacter *pChr = GameServer()->GetPlayerChar(c);
 				if(!pChr || !pChr->IsAlive() || pChr->m_IsBot)

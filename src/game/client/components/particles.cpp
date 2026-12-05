@@ -102,6 +102,11 @@ void CParticles::Add(int Group, CParticle *pPart)
 
 void CParticles::Update(float TimePassed)
 {
+	if(TimePassed <= 0.000001f)
+		return;
+	if(TimePassed > 0.25f)
+		TimePassed = 0.25f;
+
 	static float FrictionFraction = 0;
 	FrictionFraction += TimePassed;
 
@@ -115,6 +120,7 @@ void CParticles::Update(float TimePassed)
 		FrictionFraction -= 0.05f;
 	}
 
+	const float InvTimePassed = 1.0f / TimePassed;
 	for(int g = 0; g < NUM_GROUPS; g++)
 	{
 		int i = m_aFirstPart[g];
@@ -152,7 +158,7 @@ void CParticles::Update(float TimePassed)
 			vec2 Vel = m_aParticles[i].m_Vel * TimePassed;
 			bool Collided = Collision()->MovePoint(
 				&m_aParticles[i].m_Pos, &Vel, 0.1f + 0.9f * frandom(), 0, m_aParticles[i].m_IgnoreCollision);
-			m_aParticles[i].m_Vel = Vel * (1.0f / TimePassed);
+			m_aParticles[i].m_Vel = Vel * InvTimePassed;
 
 			m_aParticles[i].m_Life += TimePassed;
 			m_aParticles[i].m_Rot += TimePassed * m_aParticles[i].m_Rotspeed;
@@ -233,6 +239,8 @@ void CParticles::OnRender()
 
 	static int64 LastTime = 0;
 	int64 t = time_get();
+	if(!LastTime)
+		LastTime = t;
 
 	if(Client()->State() == IClient::STATE_DEMOPLAYBACK)
 	{
@@ -271,55 +279,60 @@ void CParticles::RenderLights()
 
 void CParticles::RenderGroup(int Group)
 {
+	if(Group < 0 || Group >= NUM_GROUPS || m_aFirstPart[Group] == -1)
+		return;
+
+	auto RenderSpriteGroup = [&](int ImageId, float WidthScale, float HeightScale, bool UseFlip) {
+		Graphics()->BlendNormal();
+		Graphics()->TextureSet(g_pData->m_aImages[ImageId].m_Id);
+		Graphics()->QuadsBegin();
+
+		int i = m_aFirstPart[Group];
+		while(i != -1)
+		{
+			const CParticle &Part = m_aParticles[i];
+			const float a = Part.m_Life / Part.m_LifeSpan;
+			const float Size = mix(Part.m_StartSize, Part.m_EndSize, a);
+			RenderTools()->SelectSprite(Part.m_Spr + a * Part.m_Frames,
+				(UseFlip && Part.m_Flip) ? SPRITE_FLAG_FLIP_Y : 0);
+			Graphics()->QuadsSetRotation(Part.m_Rot);
+			Graphics()->SetColor(Part.m_Color.r, Part.m_Color.g, Part.m_Color.b, 1.0f);
+			IGraphics::CQuadItem QuadItem(Part.m_Pos.x, Part.m_Pos.y, Size * WidthScale, Size * HeightScale);
+			Graphics()->QuadsDraw(&QuadItem, 1);
+
+			i = Part.m_NextPart;
+		}
+		Graphics()->QuadsEnd();
+	};
+
 	if(Group == GROUP_MINE1)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_MINE1].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
-	}
+		RenderSpriteGroup(IMAGE_MINE1, 1.0f, 1.0f, false);
 	else if(Group == GROUP_ELECTROMINE)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_ELECTROMINE].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size / 2, Size);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
-	}
+		RenderSpriteGroup(IMAGE_ELECTROMINE, 0.5f, 1.0f, false);
+	else if(Group == GROUP_DEATH)
+		RenderSpriteGroup(IMAGE_DEATH, 1.0f, 1.0f, false);
+	else if(Group == GROUP_FLAME1)
+		RenderSpriteGroup(IMAGE_FLAME1, 1.0f, 0.5f, false);
+	else if(Group == GROUP_SMOKE1)
+		RenderSpriteGroup(IMAGE_SMOKE1, 1.0f, 0.5f, false);
+	else if(Group == GROUP_SWORDHITS)
+		RenderSpriteGroup(IMAGE_SWORDHIT, 1.0f, 1.0f, true);
+	else if(Group == GROUP_CLAWHITS)
+		RenderSpriteGroup(IMAGE_CLAWHIT, 1.0f, 1.0f, true);
+	else if(Group == GROUP_PLAYERSPAWN)
+		RenderSpriteGroup(IMAGE_PLAYERSPAWN, 0.5f, 1.5f, true);
+	else if(Group == GROUP_MONSTERSPAWN)
+		RenderSpriteGroup(IMAGE_MONSTERSPAWN, 1.0f, 1.5f, true);
+	else if(Group == GROUP_BLOODFX)
+		RenderSpriteGroup(IMAGE_BLOODFX, 1.0f, 1.0f, true);
+	else if(Group == GROUP_MINE2)
+		RenderSpriteGroup(IMAGE_MINE2, 1.0f, 1.0f, false);
+	else if(Group == GROUP_EFFECT1)
+		RenderSpriteGroup(IMAGE_FX_EFFECT1, 1.0f, 1.0f, false);
+	else if(Group == GROUP_HITEFFECTS)
+		RenderSpriteGroup(IMAGE_ELECTROHIT, 1.0f, 1.0f, false);
 	else if(Group == GROUP_DAMAGEIND)
 	{
-
 		int i = m_aFirstPart[Group];
 		while(i != -1)
 		{
@@ -340,29 +353,6 @@ void CParticles::RenderGroup(int Group)
 		}
 
 		TextRender()->TextColor(1, 1, 1, 1);
-	}
-	else if(Group == GROUP_DEATH)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_DEATH].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
 	}
 	else if(Group == GROUP_TAKEOFF)
 	{
@@ -389,31 +379,6 @@ void CParticles::RenderGroup(int Group)
 
 			RenderTools()->RenderWalker(p + vec2(0, 62), -1, a / 3, 1, 0, 0);
 		}
-	}
-	else if(Group == GROUP_FLAME1)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_FLAME1].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size / 2);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-
-			// m_pClient->m_pEffects->BoxLight(p, vec4(1.0f, 0.8f, 0.6f, 0.5f-a/2.0f), vec2(256, 64));
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
 	}
 	else if(Group == GROUP_LAZERLOAD)
 	{
@@ -500,172 +465,6 @@ void CParticles::RenderGroup(int Group)
 		}
 		Graphics()->QuadsEnd();
 	}
-	else if(Group == GROUP_SMOKE1)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_SMOKE1].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size / 2);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
-	}
-	else if(Group == GROUP_SWORDHITS)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_SWORDHIT].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames,
-										m_aParticles[i].m_Flip ? SPRITE_FLAG_FLIP_Y : 0);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
-	}
-	else if(Group == GROUP_CLAWHITS)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_CLAWHIT].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames,
-										m_aParticles[i].m_Flip ? SPRITE_FLAG_FLIP_Y : 0);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
-	}
-	else if(Group == GROUP_PLAYERSPAWN)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_PLAYERSPAWN].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames,
-										m_aParticles[i].m_Flip ? SPRITE_FLAG_FLIP_Y : 0);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size * 0.5f, Size * 1.5f);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
-	}
-	else if(Group == GROUP_MONSTERSPAWN)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_MONSTERSPAWN].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames,
-										m_aParticles[i].m_Flip ? SPRITE_FLAG_FLIP_Y : 0);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size * 1.0f, Size * 1.5f);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
-	}
-	else if(Group == GROUP_BLOODFX)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_BLOODFX].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames,
-										m_aParticles[i].m_Flip ? SPRITE_FLAG_FLIP_Y : 0);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
-	}
-	else if(Group == GROUP_MINE2)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_MINE2].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size);
-			Graphics()->QuadsDraw(&QuadItem, 1);
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
-	}
 	else if(Group == GROUP_ELECTRIC)
 	{
 		Graphics()->BlendNormal();
@@ -698,7 +497,6 @@ void CParticles::RenderGroup(int Group)
 	{
 		Graphics()->BlendNormal();
 		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_GREEN_EXPLOSION].m_Id);
-		// Graphics()->TextureSet(g_pData->m_aImages[IMAGE_ELECTRIC].m_Id);
 		Graphics()->QuadsBegin();
 
 		int i = m_aFirstPart[Group];
@@ -715,29 +513,6 @@ void CParticles::RenderGroup(int Group)
 			Graphics()->QuadsDraw(&QuadItem, 1);
 
 			m_pClient->m_pEffects->SimpleLight(m_aParticles[i].m_Pos, vec4(0.6f, 1.0f, 0.8f, 0.5f - a / 2.0f), Size);
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
-	}
-	else if(Group == GROUP_EFFECT1)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_FX_EFFECT1].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size);
-			Graphics()->QuadsDraw(&QuadItem, 1);
 
 			i = m_aParticles[i].m_NextPart;
 		}
@@ -805,32 +580,8 @@ void CParticles::RenderGroup(int Group)
 					break;
 			};
 
-			// Graphics()->SetColor(1, 1, 1, 1-a);
 			IGraphics::CQuadItem QuadItem2(p.x, p.y, Size, Size);
 			Graphics()->QuadsDraw(&QuadItem2, 1);
-
-			i = m_aParticles[i].m_NextPart;
-		}
-		Graphics()->QuadsEnd();
-	}
-	else if(Group == GROUP_HITEFFECTS)
-	{
-		Graphics()->BlendNormal();
-		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_ELECTROHIT].m_Id);
-		Graphics()->QuadsBegin();
-
-		int i = m_aFirstPart[Group];
-		while(i != -1)
-		{
-			float a = m_aParticles[i].m_Life / m_aParticles[i].m_LifeSpan;
-			vec2 p = m_aParticles[i].m_Pos;
-
-			float Size = mix(m_aParticles[i].m_StartSize, m_aParticles[i].m_EndSize * 1.0f, a);
-			RenderTools()->SelectSprite(m_aParticles[i].m_Spr + a * m_aParticles[i].m_Frames);
-			Graphics()->QuadsSetRotation(m_aParticles[i].m_Rot);
-			Graphics()->SetColor(m_aParticles[i].m_Color.r, m_aParticles[i].m_Color.g, m_aParticles[i].m_Color.b, 1);
-			IGraphics::CQuadItem QuadItem(p.x, p.y, Size, Size);
-			Graphics()->QuadsDraw(&QuadItem, 1);
 
 			i = m_aParticles[i].m_NextPart;
 		}

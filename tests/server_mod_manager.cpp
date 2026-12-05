@@ -1,6 +1,7 @@
 #include <engine/server/server_mod_manager.h>
 
 #include <base/system.h>
+#include "test_temp_dir.h"
 #include <game/version.h>
 
 #include <assert.h>
@@ -37,8 +38,7 @@ static void CopyFile(const char *pSource, const char *pTarget)
 int main(int argc, char **argv)
 {
 	char aRoot[256], aWorkshop[320], aState[320], aError[256];
-	str_format(aRoot, sizeof(aRoot), "/tmp/ninslash-server-mod-manager-%lld", (long long)time_get());
-	assert(fs_makedir(aRoot) == 0);
+	MakeTestTempDir(aRoot, sizeof(aRoot), "ninslash-server-mod-manager");
 	str_format(aWorkshop, sizeof(aWorkshop), "%s/workshop", aRoot);
 	assert(fs_makedir(aWorkshop) == 0);
 	str_format(aState, sizeof(aState), "%s/server_mods.json", aRoot);
@@ -95,8 +95,7 @@ int main(int argc, char **argv)
 
 	assert(argc == 2);
 	char aImportRoot[256], aImportWorkshop[320], aInbox[320], aArchive[384];
-	str_format(aImportRoot, sizeof(aImportRoot), "/tmp/ninslash-server-mod-import-%lld", (long long)time_get());
-	assert(fs_makedir(aImportRoot) == 0);
+	MakeTestTempDir(aImportRoot, sizeof(aImportRoot), "ninslash-server-mod-import");
 	str_format(aImportWorkshop, sizeof(aImportWorkshop), "%s/workshop", aImportRoot);
 	assert(fs_makedir(aImportWorkshop) == 0);
 	str_format(aInbox, sizeof(aInbox), "%s/mod_inbox", aImportRoot);

@@ -12,7 +12,7 @@ class CSkins : public CComponent
 		int m_Texture;
 		char m_aName[24];
 
-		bool operator<(const CSkinPart &Other) { return str_comp(m_aName, Other.m_aName) < 0; }
+		bool operator<(const CSkinPart &Other) const { return str_comp(m_aName, Other.m_aName) < 0; }
 	};
 
 	void OnInit();
@@ -56,13 +56,10 @@ class CSkins : public CComponent
 	sorted_array<CSkinPart> m_aFeet;
 	sorted_array<CSkinPart> m_aGameVote;
 
-	static int TopperScan(const char *pName, int IsDir, int DirType, void *pUser);
-	static int EyeScan(const char *pName, int IsDir, int DirType, void *pUser);
-	static int HeadScan(const char *pName, int IsDir, int DirType, void *pUser);
-	static int BodyScan(const char *pName, int IsDir, int DirType, void *pUser);
-	static int HandScan(const char *pName, int IsDir, int DirType, void *pUser);
-	static int FootScan(const char *pName, int IsDir, int DirType, void *pUser);
-
-	static int GameVoteScan(const char *pName, int IsDir, int DirType, void *pUser);
+	static int ScanSkinPart(const char *pName, int IsDir, int DirType, void *pUser);
+	void LoadSkinPartList(sorted_array<CSkinPart> *pParts,
+						  const char *pFolder,
+						  const char *pLabel,
+						  bool AddDummyFallback);
 };
 #endif

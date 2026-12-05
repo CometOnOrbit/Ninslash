@@ -18,6 +18,7 @@ class CPveDrone : public CEntity
 	int Health() const { return m_Health; }
 	int DisabledUntilTick() const { return m_DisabledUntilTick; }
 	bool Active();
+	using CEntity::TakeDamage;
 	bool TakeDamage(int Damage);
 	void ApplyEmp(int DurationTicks);
 	void SetAction(vec2 Target, int ActionTick);

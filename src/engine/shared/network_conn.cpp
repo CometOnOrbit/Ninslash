@@ -212,6 +212,8 @@ int CNetConnection::Feed(CNetPacketConstruct *pPacket, NETADDR *pAddr)
 	//
 	if(pPacket->m_Flags & NET_PACKETFLAG_CONTROL)
 	{
+		if(pPacket->m_DataSize < 1)
+			return 0;
 		int CtrlMsg = pPacket->m_aChunkData[0];
 
 		if(CtrlMsg == NET_CTRLMSG_CLOSE)

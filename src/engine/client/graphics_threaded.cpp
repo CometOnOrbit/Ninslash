@@ -83,6 +83,11 @@ void CGraphics_Threaded::FlushVertices()
 		Cmd.m_PrimType = CCommandBuffer::PRIMTYPE_LINES;
 		Cmd.m_PrimCount = NumVerts / 2;
 	}
+	else if(m_Drawing == DRAWING_TRIANGLES)
+	{
+		Cmd.m_PrimType = CCommandBuffer::PRIMTYPE_TRIANGLES;
+		Cmd.m_PrimCount = NumVerts / 3;
+	}
 	else
 		return;
 
@@ -304,18 +309,21 @@ void CGraphics_Threaded::LinesDraw(const CLineItem *pArray, int Num)
 
 	for(int i = 0; i < Num; ++i)
 	{
-		m_aVertices[m_NumVertices + 2 * i].m_Pos.x = pArray[i].m_X0;
-		m_aVertices[m_NumVertices + 2 * i].m_Pos.y = pArray[i].m_Y0;
-		m_aVertices[m_NumVertices + 2 * i].m_Tex = m_aTexture[0];
-		m_aVertices[m_NumVertices + 2 * i].m_Color = m_aColor[0];
+		if(m_NumVertices + 2 > MAX_VERTICES)
+			FlushVertices();
 
-		m_aVertices[m_NumVertices + 2 * i + 1].m_Pos.x = pArray[i].m_X1;
-		m_aVertices[m_NumVertices + 2 * i + 1].m_Pos.y = pArray[i].m_Y1;
-		m_aVertices[m_NumVertices + 2 * i + 1].m_Tex = m_aTexture[1];
-		m_aVertices[m_NumVertices + 2 * i + 1].m_Color = m_aColor[1];
+		m_aVertices[m_NumVertices].m_Pos.x = pArray[i].m_X0;
+		m_aVertices[m_NumVertices].m_Pos.y = pArray[i].m_Y0;
+		m_aVertices[m_NumVertices].m_Tex = m_aTexture[0];
+		m_aVertices[m_NumVertices].m_Color = m_aColor[0];
+
+		m_aVertices[m_NumVertices + 1].m_Pos.x = pArray[i].m_X1;
+		m_aVertices[m_NumVertices + 1].m_Pos.y = pArray[i].m_Y1;
+		m_aVertices[m_NumVertices + 1].m_Tex = m_aTexture[1];
+		m_aVertices[m_NumVertices + 1].m_Color = m_aColor[1];
+
+		m_NumVertices += 2;
 	}
-
-	AddVertices(2 * Num);
 }
 
 void CGraphics_Threaded::TrianglesBegin()
@@ -338,23 +346,26 @@ void CGraphics_Threaded::TrianglesDraw(const CTriangleItem *pArray, int Num)
 
 	for(int i = 0; i < Num; ++i)
 	{
-		m_aVertices[m_NumVertices + 3 * i].m_Pos.x = pArray[i].m_X0;
-		m_aVertices[m_NumVertices + 3 * i].m_Pos.y = pArray[i].m_Y0;
-		m_aVertices[m_NumVertices + 3 * i].m_Tex = m_aTexture[0];
-		m_aVertices[m_NumVertices + 3 * i].m_Color = m_aColor[0];
+		if(m_NumVertices + 3 > MAX_VERTICES)
+			FlushVertices();
 
-		m_aVertices[m_NumVertices + 3 * i + 1].m_Pos.x = pArray[i].m_X1;
-		m_aVertices[m_NumVertices + 3 * i + 1].m_Pos.y = pArray[i].m_Y1;
-		m_aVertices[m_NumVertices + 3 * i + 1].m_Tex = m_aTexture[1];
-		m_aVertices[m_NumVertices + 3 * i + 1].m_Color = m_aColor[1];
+		m_aVertices[m_NumVertices].m_Pos.x = pArray[i].m_X0;
+		m_aVertices[m_NumVertices].m_Pos.y = pArray[i].m_Y0;
+		m_aVertices[m_NumVertices].m_Tex = m_aTexture[0];
+		m_aVertices[m_NumVertices].m_Color = m_aColor[0];
 
-		m_aVertices[m_NumVertices + 3 * i + 2].m_Pos.x = pArray[i].m_X2;
-		m_aVertices[m_NumVertices + 3 * i + 2].m_Pos.y = pArray[i].m_Y2;
-		m_aVertices[m_NumVertices + 3 * i + 2].m_Tex = m_aTexture[2];
-		m_aVertices[m_NumVertices + 3 * i + 2].m_Color = m_aColor[2];
+		m_aVertices[m_NumVertices + 1].m_Pos.x = pArray[i].m_X1;
+		m_aVertices[m_NumVertices + 1].m_Pos.y = pArray[i].m_Y1;
+		m_aVertices[m_NumVertices + 1].m_Tex = m_aTexture[1];
+		m_aVertices[m_NumVertices + 1].m_Color = m_aColor[1];
+
+		m_aVertices[m_NumVertices + 2].m_Pos.x = pArray[i].m_X2;
+		m_aVertices[m_NumVertices + 2].m_Pos.y = pArray[i].m_Y2;
+		m_aVertices[m_NumVertices + 2].m_Tex = m_aTexture[2];
+		m_aVertices[m_NumVertices + 2].m_Color = m_aColor[2];
+
+		m_NumVertices += 3;
 	}
-
-	AddVertices(3 * Num);
 }
 
 int CGraphics_Threaded::UnloadTexture(int Index)
@@ -362,7 +373,7 @@ int CGraphics_Threaded::UnloadTexture(int Index)
 	if(Index == m_InvalidTexture)
 		return 0;
 
-	if(Index < 0)
+	if(Index < 0 || Index >= MAX_TEXTURES || m_aTextureIndices[Index] != -1)
 		return 0;
 
 	FreeTextureSource(Index);
@@ -668,6 +679,9 @@ int CGraphics_Threaded::LoadTextureRaw(int Width, int Height, int Format, const 
 {
 	// don't waste memory on texture if we are stress testing
 	if(g_Config.m_DbgStress)
+		return m_InvalidTexture;
+
+	if(Width <= 0 || Height <= 0 || m_FirstFreeTexture < 0 || m_FirstFreeTexture >= MAX_TEXTURES)
 		return m_InvalidTexture;
 
 	// grab texture
@@ -1003,11 +1017,15 @@ void CGraphics_Threaded::SetColorVertex(const CColorVertex *pArray, int Num)
 void CGraphics_Threaded::SetColor(float r, float g, float b, float a)
 {
 	dbg_assert(m_Drawing != 0, "called Graphics()->SetColor without begin");
-	CColorVertex Array[4] = {CColorVertex(0, r, g, b, a),
-							 CColorVertex(1, r, g, b, a),
-							 CColorVertex(2, r, g, b, a),
-							 CColorVertex(3, r, g, b, a)};
-	SetColorVertex(Array, 4);
+	CCommandBuffer::SColor Color;
+	Color.r = r;
+	Color.g = g;
+	Color.b = b;
+	Color.a = a;
+	m_aColor[0] = Color;
+	m_aColor[1] = Color;
+	m_aColor[2] = Color;
+	m_aColor[3] = Color;
 }
 
 void CGraphics_Threaded::QuadsSetSubset(float TlU, float TlV, float BrU, float BrV, bool FreeForm)
@@ -1061,87 +1079,87 @@ void CGraphics_Threaded::QuadsDraw(CQuadItem *pArray, int Num)
 
 void CGraphics_Threaded::QuadsDrawTL(const CQuadItem *pArray, int Num)
 {
-	CCommandBuffer::SPoint Center;
-	Center.z = 0;
-
 	dbg_assert(m_Drawing == DRAWING_QUADS, "called Graphics()->QuadsDrawTL without begin");
+
+	const bool HasRotation = m_Rotation != 0.0f;
+	const float RotCos = HasRotation ? cosf(m_Rotation) : 1.0f;
+	const float RotSin = HasRotation ? sinf(m_Rotation) : 0.0f;
 
 	for(int i = 0; i < Num; ++i)
 	{
-		m_aVertices[m_NumVertices + 4 * i].m_Pos.x = pArray[i].m_X;
-		m_aVertices[m_NumVertices + 4 * i].m_Pos.y = pArray[i].m_Y;
-		m_aVertices[m_NumVertices + 4 * i].m_Tex = m_aTexture[0];
-		m_aVertices[m_NumVertices + 4 * i].m_Color = m_aColor[0];
+		if(m_NumVertices + 4 > MAX_VERTICES)
+			FlushVertices();
 
-		m_aVertices[m_NumVertices + 4 * i + 1].m_Pos.x = pArray[i].m_X + pArray[i].m_Width;
-		m_aVertices[m_NumVertices + 4 * i + 1].m_Pos.y = pArray[i].m_Y;
-		m_aVertices[m_NumVertices + 4 * i + 1].m_Tex = m_aTexture[1];
-		m_aVertices[m_NumVertices + 4 * i + 1].m_Color = m_aColor[1];
+		CCommandBuffer::SVertex *pVerts = &m_aVertices[m_NumVertices];
+		pVerts[0].m_Pos.x = pArray[i].m_X;
+		pVerts[0].m_Pos.y = pArray[i].m_Y;
+		pVerts[0].m_Tex = m_aTexture[0];
+		pVerts[0].m_Color = m_aColor[0];
 
-		m_aVertices[m_NumVertices + 4 * i + 2].m_Pos.x = pArray[i].m_X + pArray[i].m_Width;
-		m_aVertices[m_NumVertices + 4 * i + 2].m_Pos.y = pArray[i].m_Y + pArray[i].m_Height;
-		m_aVertices[m_NumVertices + 4 * i + 2].m_Tex = m_aTexture[2];
-		m_aVertices[m_NumVertices + 4 * i + 2].m_Color = m_aColor[2];
+		pVerts[1].m_Pos.x = pArray[i].m_X + pArray[i].m_Width;
+		pVerts[1].m_Pos.y = pArray[i].m_Y;
+		pVerts[1].m_Tex = m_aTexture[1];
+		pVerts[1].m_Color = m_aColor[1];
 
-		m_aVertices[m_NumVertices + 4 * i + 3].m_Pos.x = pArray[i].m_X;
-		m_aVertices[m_NumVertices + 4 * i + 3].m_Pos.y = pArray[i].m_Y + pArray[i].m_Height;
-		m_aVertices[m_NumVertices + 4 * i + 3].m_Tex = m_aTexture[3];
-		m_aVertices[m_NumVertices + 4 * i + 3].m_Color = m_aColor[3];
+		pVerts[2].m_Pos.x = pArray[i].m_X + pArray[i].m_Width;
+		pVerts[2].m_Pos.y = pArray[i].m_Y + pArray[i].m_Height;
+		pVerts[2].m_Tex = m_aTexture[2];
+		pVerts[2].m_Color = m_aColor[2];
 
-		if(m_Rotation != 0)
+		pVerts[3].m_Pos.x = pArray[i].m_X;
+		pVerts[3].m_Pos.y = pArray[i].m_Y + pArray[i].m_Height;
+		pVerts[3].m_Tex = m_aTexture[3];
+		pVerts[3].m_Color = m_aColor[3];
+
+		if(HasRotation)
 		{
-			Center.x = pArray[i].m_X + pArray[i].m_Width / 2;
-			Center.y = pArray[i].m_Y + pArray[i].m_Height / 2;
-
-			Rotate4(Center, &m_aVertices[m_NumVertices + 4 * i]);
+			const float CenterX = pArray[i].m_X + pArray[i].m_Width * 0.5f;
+			const float CenterY = pArray[i].m_Y + pArray[i].m_Height * 0.5f;
+			for(int v = 0; v < 4; ++v)
+			{
+				const float dx = pVerts[v].m_Pos.x - CenterX;
+				const float dy = pVerts[v].m_Pos.y - CenterY;
+				pVerts[v].m_Pos.x = dx * RotCos - dy * RotSin + CenterX;
+				pVerts[v].m_Pos.y = dx * RotSin + dy * RotCos + CenterY;
+			}
 		}
-	}
 
-	AddVertices(4 * Num);
+		m_NumVertices += 4;
+	}
 }
 
 void CGraphics_Threaded::QuadsDrawFreeform(const CFreeformItem *pArray, int Num)
 {
-
-	// CCommandBuffer::SPoint Center;
-	// Center.z = 0;
-
 	dbg_assert(m_Drawing == DRAWING_QUADS, "called Graphics()->QuadsDrawFreeform without begin");
 
 	for(int i = 0; i < Num; ++i)
 	{
-		m_aVertices[m_NumVertices + 4 * i].m_Pos.x = pArray[i].m_X0;
-		m_aVertices[m_NumVertices + 4 * i].m_Pos.y = pArray[i].m_Y0;
-		m_aVertices[m_NumVertices + 4 * i].m_Tex = m_aTexture[0];
-		m_aVertices[m_NumVertices + 4 * i].m_Color = m_aColor[0];
+		if(m_NumVertices + 4 > MAX_VERTICES)
+			FlushVertices();
 
-		m_aVertices[m_NumVertices + 4 * i + 1].m_Pos.x = pArray[i].m_X1;
-		m_aVertices[m_NumVertices + 4 * i + 1].m_Pos.y = pArray[i].m_Y1;
-		m_aVertices[m_NumVertices + 4 * i + 1].m_Tex = m_aTexture[1];
-		m_aVertices[m_NumVertices + 4 * i + 1].m_Color = m_aColor[1];
+		CCommandBuffer::SVertex *pVerts = &m_aVertices[m_NumVertices];
+		pVerts[0].m_Pos.x = pArray[i].m_X0;
+		pVerts[0].m_Pos.y = pArray[i].m_Y0;
+		pVerts[0].m_Tex = m_aTexture[0];
+		pVerts[0].m_Color = m_aColor[0];
 
-		m_aVertices[m_NumVertices + 4 * i + 2].m_Pos.x = pArray[i].m_X3;
-		m_aVertices[m_NumVertices + 4 * i + 2].m_Pos.y = pArray[i].m_Y3;
-		m_aVertices[m_NumVertices + 4 * i + 2].m_Tex = m_aTexture[3];
-		m_aVertices[m_NumVertices + 4 * i + 2].m_Color = m_aColor[3];
+		pVerts[1].m_Pos.x = pArray[i].m_X1;
+		pVerts[1].m_Pos.y = pArray[i].m_Y1;
+		pVerts[1].m_Tex = m_aTexture[1];
+		pVerts[1].m_Color = m_aColor[1];
 
-		m_aVertices[m_NumVertices + 4 * i + 3].m_Pos.x = pArray[i].m_X2;
-		m_aVertices[m_NumVertices + 4 * i + 3].m_Pos.y = pArray[i].m_Y2;
-		m_aVertices[m_NumVertices + 4 * i + 3].m_Tex = m_aTexture[2];
-		m_aVertices[m_NumVertices + 4 * i + 3].m_Color = m_aColor[2];
+		pVerts[2].m_Pos.x = pArray[i].m_X3;
+		pVerts[2].m_Pos.y = pArray[i].m_Y3;
+		pVerts[2].m_Tex = m_aTexture[3];
+		pVerts[2].m_Color = m_aColor[3];
 
-		/*
-		if(m_Rotation != 0)
-		{
-			Center.x = (pArray[i].m_X0+pArray[i].m_X1+pArray[i].m_X2+pArray[i].m_X3)/4.0f;
-			Center.y = (pArray[i].m_Y0+pArray[i].m_Y1+pArray[i].m_Y2+pArray[i].m_Y3)/4.0f;
+		pVerts[3].m_Pos.x = pArray[i].m_X2;
+		pVerts[3].m_Pos.y = pArray[i].m_Y2;
+		pVerts[3].m_Tex = m_aTexture[2];
+		pVerts[3].m_Color = m_aColor[2];
 
-			Rotate4(Center, &m_aVertices[m_NumVertices + 4*i]);
-		}
-		*/
+		m_NumVertices += 4;
 	}
-
-	AddVertices(4 * Num);
 }
 
 void CGraphics_Threaded::QuadsText(float x, float y, float Size, const char *pText)

@@ -341,8 +341,7 @@ void CLight::RenderCpuVisibility(const SLightSource &Source, float Radius)
 	{
 		vec2 m_VisibleEnd;
 	};
-	std::vector<SRay> aRays;
-	aRays.resize(RayCount);
+	SRay aRays[768];
 	for(int i = 0; i < RayCount; i++)
 	{
 		const float Angle = TwoPi * (float)i / (float)RayCount;
@@ -463,7 +462,10 @@ void CLight::RenderGroupRefactored(int Group)
 	// path. Non-selected sources still keep their soft contribution, but do not
 	// pay for a shadow fan this frame.
 	const int MaxShadowCasters = UsePolarShadow ? 8 : (UseShaderLight ? 12 : 8);
-	std::vector<int> aShadowRows(m_LightCount, -1);
+	const int LightCount = clamp(m_LightCount, 0, (int)MAX_LIGHTSOURCES);
+	int aShadowRows[MAX_LIGHTSOURCES];
+	for(int i = 0; i < LightCount; i++)
+		aShadowRows[i] = -1;
 
 	auto DrawSource = [&](const SLightSource &Source, float ShadowRadius, int SourceIndex) {
 		const float CullingRadius = max(ShadowRadius, max(Source.m_Size.x, Source.m_Size.y) * 0.5f);
@@ -551,45 +553,54 @@ void CLight::RenderGroupRefactored(int Group)
 	}
 	DrawSource(CameraLight, CameraRadius, -1);
 
-	std::vector<bool> aCastShadow(m_LightCount, false);
-	std::vector<int> aShadowIndices;
-	for(int i = 0; i < m_LightCount; i++)
+	bool aCastShadow[MAX_LIGHTSOURCES];
+	int aShadowIndices[MAX_LIGHTSOURCES];
+	int ShadowIndexCount = 0;
+	for(int i = 0; i < LightCount; i++)
+	{
+		aCastShadow[i] = false;
 		if(m_aLights[i].m_CastShadow)
-			aShadowIndices.push_back(i);
-	std::sort(aShadowIndices.begin(), aShadowIndices.end(), [&](int A, int B) {
+			aShadowIndices[ShadowIndexCount++] = i;
+	}
+	std::sort(aShadowIndices, aShadowIndices + ShadowIndexCount, [&](int A, int B) {
 		if(m_aLights[A].m_Priority != m_aLights[B].m_Priority)
 			return m_aLights[A].m_Priority > m_aLights[B].m_Priority;
-		return distance(m_aLights[A].m_Pos, CameraLight.m_Pos) < distance(m_aLights[B].m_Pos, CameraLight.m_Pos);
+		const vec2 dA = m_aLights[A].m_Pos - CameraLight.m_Pos;
+		const vec2 dB = m_aLights[B].m_Pos - CameraLight.m_Pos;
+		return dot(dA, dA) < dot(dB, dB);
 	});
-	if((int)aShadowIndices.size() > MaxShadowCasters)
-		aShadowIndices.resize(MaxShadowCasters);
-	for(const int Index : aShadowIndices)
-		aCastShadow[Index] = true;
+	if(ShadowIndexCount > MaxShadowCasters)
+		ShadowIndexCount = MaxShadowCasters;
+	for(int s = 0; s < ShadowIndexCount; s++)
+		aCastShadow[aShadowIndices[s]] = true;
 	if(UsePolarShadow)
 	{
 		m_ShadowUpdateBudget = 2;
-		std::vector<int> Pending;
-		for(const int Index : aShadowIndices)
+		int aPending[16];
+		int PendingCount = 0;
+		for(int s = 0; s < ShadowIndexCount; s++)
 		{
+			const int Index = aShadowIndices[s];
 			const float Radius = max(m_aLights[Index].m_Size.x, m_aLights[Index].m_Size.y) * 0.75f;
 			const int Row = AcquirePolarShadowRow(Index);
 			aShadowRows[Index] = Row;
 			const bool NeedsUpdate = PolarShadowNeedsUpdate(Row, Index, m_aLights[Index].m_Pos, Radius);
-			const bool LargeMove = m_aPolarShadowCache[Row].m_Valid &&
-				distance(m_aPolarShadowCache[Row].m_Pos, m_aLights[Index].m_Pos) > 128.0f;
+			const vec2 MoveDelta = m_aPolarShadowCache[Row].m_Pos - m_aLights[Index].m_Pos;
+			const bool LargeMove = m_aPolarShadowCache[Row].m_Valid && dot(MoveDelta, MoveDelta) > 128.0f * 128.0f;
 			if(NeedsUpdate && LargeMove)
 				UpdatePolarShadow(Row, Index, m_aLights[Index], Radius);
-			else if(NeedsUpdate)
-				Pending.push_back(Index);
+			else if(NeedsUpdate && PendingCount < 16)
+				aPending[PendingCount++] = Index;
 		}
-		std::sort(Pending.begin(), Pending.end(), [&](int A, int B) {
+		std::sort(aPending, aPending + PendingCount, [&](int A, int B) {
 			return m_aPolarShadowCache[aShadowRows[A]].m_LastUpdateFrame <
 				m_aPolarShadowCache[aShadowRows[B]].m_LastUpdateFrame;
 		});
-		for(const int Index : Pending)
+		for(int p = 0; p < PendingCount; p++)
 		{
 			if(m_ShadowUpdateBudget <= 0)
 				break;
+			const int Index = aPending[p];
 			const int Row = aShadowRows[Index];
 			UpdatePolarShadow(Row,
 				Index,
@@ -599,7 +610,7 @@ void CLight::RenderGroupRefactored(int Group)
 		}
 	}
 
-	for(int i = 0; i < m_LightCount; i++)
+	for(int i = 0; i < LightCount; i++)
 	{
 		SLightSource Source = m_aLights[i];
 		Source.m_CastShadow = aCastShadow[i];

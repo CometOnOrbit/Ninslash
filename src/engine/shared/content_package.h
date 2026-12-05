@@ -3,6 +3,10 @@
 
 #include "content_manifest.h"
 
+bool ContentPackageIsDeclaredFile(const CContentManifest &Manifest, const char *pPath);
+bool ContentPackageMakeParents(char *pPath);
+bool ContentPackageRemoveTree(const char *pRoot);
+bool ContentPackageCopyFile(const char *pSource, const char *pDestination);
 bool ContentPackageComputeHash(
 	const char *pRoot, const CContentManifest &Manifest, char aHash[65], char *pError, int ErrorSize);
 bool ContentPackageValidate(const char *pRoot,

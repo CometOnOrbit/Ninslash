@@ -22,21 +22,25 @@ CBuilding::CBuilding(CGameWorld *pGameWorld, vec2 Pos, int Type, int Team)
 	m_Center = vec2(0, 0);
 	m_Collision = true;
 	m_NonBlockingHazard = false;
+	m_Mirror = false;
 	m_Height = 0;
 	m_LightningBlockCheckTick = 0;
 	m_CanMove = false;
 	m_Moving = false;
+	m_Bounciness = 0.0f;
 	m_AttachOnFall = false;
 	m_DestroyOnFall = false;
 	m_BoxSize = vec2(32, 32);
 
 	m_DamagePos = vec2(0.0f, 0.0f);
+	m_DeathTimer = 0;
 	m_DestructionTriggered = false;
 	m_PveBuilder = -1;
 	m_PveKitCost = 0;
 	m_PveRefunded = false;
 	m_PveSwitchActive = true;
 	m_PveReactorObjective = false;
+	m_PveTransient = false;
 	m_SwitchHoldTicks = 0;
 
 	m_Status = 0;
@@ -263,7 +267,7 @@ void CBuilding::SurvivalReset()
 			m_DestructionTriggered = true;
 		}
 
-		Destroy();
+		TriggerDestroy();
 	}
 }
 
@@ -643,29 +647,29 @@ void CBuilding::TakeDamage(int Damage, const CAttackSource &Source, vec2 Force)
 	}
 }
 
-void CBuilding::Destroy()
+void CBuilding::RefundPveKit()
 {
-	if(m_Stored)
+	if(!m_PveRefunded && GameServer()->m_pPveDirector && m_PveBuilder >= 0 && m_PveKitCost > 0)
+	{
+		m_PveRefunded = true;
+		GameServer()->m_pPveDirector->RefundBuilding(m_PveBuilder, m_PveKitCost);
+	}
+}
+
+void CBuilding::TriggerDestroy()
+{
+	if(m_Stored || m_MarkedForDestroy)
 		return;
 	if(m_PveTransient)
 	{
 		GameServer()->m_World.DestroyEntity(this);
 		return;
 	}
-	if(!m_PveRefunded && GameServer()->m_pPveDirector && m_PveBuilder >= 0 && m_PveKitCost > 0)
-	{
-		m_PveRefunded = true;
-		GameServer()->m_pPveDirector->RefundBuilding(m_PveBuilder, m_PveKitCost);
-	}
+	RefundPveKit();
 
 	GameServer()->CreateExplosion(m_Pos, CAttackSource::Building(m_DamageOwner, m_Type));
 
-	if(m_Type == BUILDING_MINE1)
-	{
-		m_Life = 9000;
-		GameServer()->m_World.DestroyEntity(this);
-	}
-	else if(m_Type == BUILDING_MINE2)
+	if(m_Type == BUILDING_MINE1 || m_Type == BUILDING_MINE2)
 	{
 		m_Life = 9000;
 		GameServer()->m_World.DestroyEntity(this);
@@ -684,20 +688,16 @@ void CBuilding::Destroy()
 			m_DestructionTriggered = true;
 		}
 
-		// GameServer()->CreateSound(m_Pos, SOUND_GRENADE_EXPLODE);
 		GameServer()->m_World.DestroyEntity(this);
-
-		// GameServer()->SendBroadcast("Reactor lost", -1);
-		// GameServer()->CreateSoundGlobal(SOUND_CTF_DROP);
 	}
 	else if(m_Type == BUILDING_FLAMETRAP)
 	{
-		// GameServer()->CreateSound(m_Pos, SOUND_GRENADE_EXPLODE);
 		GameServer()->m_World.DestroyEntity(this);
 	}
 	else if(m_Type == BUILDING_LIGHTNINGWALL)
 	{
 		m_Life = 0;
+		GameServer()->m_World.DestroyEntity(this);
 
 		// find the other part
 		CBuilding *apBuildings[99];
@@ -708,17 +708,17 @@ void CBuilding::Destroy()
 		{
 			if(apBuildings[i]->m_Type == BUILDING_LIGHTNINGWALL2 && apBuildings[i]->m_Life > 0 &&
 			   apBuildings[i]->m_Pos.y < m_Pos.y && abs(apBuildings[i]->m_Pos.x - m_Pos.x) < 4.0f)
-				apBuildings[i]->Destroy();
+				apBuildings[i]->TriggerDestroy();
 		}
 
 		new CLaserFail(GameWorld(), m_Pos, m_Pos + vec2(0, -m_Height), 1);
 
 		GameServer()->CreateEffect(FX_SMALLELECTRIC, m_Pos);
-		GameServer()->m_World.DestroyEntity(this);
 	}
 	else if(m_Type == BUILDING_LIGHTNINGWALL2)
 	{
 		m_Life = 0;
+		GameServer()->m_World.DestroyEntity(this);
 
 		// find the other part
 		CBuilding *apBuildings[99];
@@ -729,11 +729,10 @@ void CBuilding::Destroy()
 		{
 			if(apBuildings[i]->m_Type == BUILDING_LIGHTNINGWALL && apBuildings[i]->m_Life > 0 &&
 			   apBuildings[i]->m_Pos.y > m_Pos.y && abs(apBuildings[i]->m_Pos.x - m_Pos.x) < 4.0f)
-				apBuildings[i]->Destroy();
+				apBuildings[i]->TriggerDestroy();
 		}
 
 		GameServer()->CreateEffect(FX_SMALLELECTRIC, m_Pos);
-		GameServer()->m_World.DestroyEntity(this);
 	}
 	else
 		GameServer()->m_World.DestroyEntity(this);
@@ -854,9 +853,9 @@ void CBuilding::Tick()
 			pChr->TakeSawbladeDamage(m_Pos);
 
 		// walker / drone collision
-		CDroid *apEnts[MAX_CLIENTS];
+		CDroid *apEnts[64];
 		int Num = GameServer()->m_World.FindEntities(
-			m_Pos, m_ProximityRadius * 1.5f, (CEntity **)apEnts, MAX_CLIENTS, CGameWorld::ENTTYPE_DROID);
+			m_Pos, m_ProximityRadius * 1.5f, (CEntity **)apEnts, 64, CGameWorld::ENTTYPE_DROID);
 
 		for(int i = 0; i < Num; ++i)
 		{
@@ -931,11 +930,7 @@ void CBuilding::Tick()
 		m_DeathTimer--;
 
 		if(m_Life <= 0 && m_DeathTimer <= 0)
-		{
-			// turret?
-			Destroy();
-			// GameServer()->m_World.DestroyEntity(this);
-		}
+			TriggerDestroy();
 	}
 	else if(m_SetTimer <= 0 && (m_Type == BUILDING_MINE1 || m_Type == BUILDING_MINE2))
 	{

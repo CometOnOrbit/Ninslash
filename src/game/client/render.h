@@ -155,6 +155,8 @@ enum AttachmentSpecialTypes
 class CAnimAttachment
 {
   public:
+	virtual ~CAnimAttachment() {}
+
 	string m_Name;
 	int m_Type;
 	int m_SpecialType;

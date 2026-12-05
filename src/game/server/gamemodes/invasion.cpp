@@ -989,13 +989,10 @@ bool CGameControllerInvasion::IsObjectiveTarget(bool Boss) const
 
 int CGameControllerInvasion::CountBuildingsOfType(int Type) const
 {
-	CBuilding *apEnts[256];
-	int Num =
-		GameServer()->m_World.FindEntities(vec2(0, 0), 0.0f, (CEntity **)apEnts, 256, CGameWorld::ENTTYPE_BUILDING);
 	int Count = 0;
-	for(int i = 0; i < Num; i++)
+	for(CEntity *pEnt = GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_BUILDING); pEnt; pEnt = pEnt->TypeNext())
 	{
-		if(apEnts[i] && apEnts[i]->m_Type == Type)
+		if(static_cast<CBuilding *>(pEnt)->m_Type == Type)
 			Count++;
 	}
 	return Count;
@@ -1411,7 +1408,7 @@ int CGameControllerInvasion::OnCharacterDeath(class CCharacter *pVictim,
 
 	if(pVictim->m_IsBot && !pVictim->ToBeKicked())
 	{
-		if(pKiller && !pKiller->m_IsBot && GameServer()->m_pPveDirector)
+		if(GameServer()->m_pPveDirector)
 			GameServer()->m_pPveDirector->OnEnemyKilled(Source, pVictim->m_Pos, pVictim);
 		// Ordinary waves use the dead bot slot to consume m_EnemiesLeft on respawn.
 		// Reactor defense has a separate reinforcement loop, so its bots are kicked.

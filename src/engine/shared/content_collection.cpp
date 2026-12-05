@@ -14,29 +14,29 @@ bool Fail(char *pError, int ErrorSize, const char *pText)
 }
 } // namespace
 
-CContentCollection::CContentCollection()
-{
-	Clear();
-}
+CContentCollection::CContentCollection() = default;
+
 void CContentCollection::Clear()
 {
-	m_ContentCount = 0;
+	m_vContent.clear();
 }
+
 int CContentCollection::Find(const char *pID) const
 {
-	for(int i = 0; i < m_ContentCount; i++)
-		if(str_comp(m_aContent[i].m_Manifest.m_aPublishedFileID, pID) == 0)
+	for(int i = 0; i < (int)m_vContent.size(); i++)
+		if(str_comp(m_vContent[i].m_Manifest.m_aPublishedFileID, pID) == 0)
 			return i;
 	return -1;
 }
 
 bool CContentCollection::AddManifest(const CContentManifest &Manifest, const char *pRoot, char *pError, int ErrorSize)
 {
-	if(m_ContentCount >= MAX_CONTENT || Find(Manifest.m_aPublishedFileID) >= 0)
+	if((int)m_vContent.size() >= MAX_CONTENT || Find(Manifest.m_aPublishedFileID) >= 0)
 		return Fail(pError, ErrorSize, "duplicate or excessive installed content");
-	m_aContent[m_ContentCount].m_Manifest = Manifest;
-	str_copy(m_aContent[m_ContentCount].m_aRoot, pRoot ? pRoot : "", sizeof(m_aContent[m_ContentCount].m_aRoot));
-	m_ContentCount++;
+	m_vContent.emplace_back();
+	CInstalledContent &Item = m_vContent.back();
+	Item.m_Manifest = Manifest;
+	str_copy(Item.m_aRoot, pRoot ? pRoot : "", sizeof(Item.m_aRoot));
 	return true;
 }
 
@@ -55,14 +55,14 @@ bool CContentCollection::Visit(int Index, int *pState, int *pOrder, int *pOrderC
 	if(pState[Index] == 1)
 		return Fail(pError, ErrorSize, "cyclic content dependency");
 	pState[Index] = 1;
-	const CContentManifest &Manifest = m_aContent[Index].m_Manifest;
+	const CContentManifest &Manifest = m_vContent[Index].m_Manifest;
 	for(int i = 0; i < Manifest.m_DependencyCount; i++)
 	{
 		const CContentDependency &Dependency = Manifest.m_aDependencies[i];
 		const int DependencyIndex = Find(Dependency.m_aPublishedFileID);
 		if(DependencyIndex < 0)
 			return Fail(pError, ErrorSize, "missing content dependency");
-		const CContentManifest &Installed = m_aContent[DependencyIndex].m_Manifest;
+		const CContentManifest &Installed = m_vContent[DependencyIndex].m_Manifest;
 		if(str_comp(Installed.m_aVersion, Dependency.m_aVersion) != 0 ||
 		   str_comp_nocase(Installed.m_aContentHash, Dependency.m_aContentHash) != 0)
 			return Fail(pError, ErrorSize, "content dependency version or hash mismatch");
@@ -98,7 +98,7 @@ bool CContentCollection::Resolve(const char *const *ppRootIDs,
 	CSha256 Hash;
 	for(int i = 0; i < *pOrderCount; i++)
 	{
-		const CContentManifest &Manifest = m_aContent[pOrder[i]].m_Manifest;
+		const CContentManifest &Manifest = m_vContent[pOrder[i]].m_Manifest;
 		Hash.Update(Manifest.m_aPublishedFileID, str_length(Manifest.m_aPublishedFileID) + 1);
 		Hash.Update(Manifest.m_aVersion, str_length(Manifest.m_aVersion) + 1);
 		Hash.Update(Manifest.m_aContentHash, str_length(Manifest.m_aContentHash) + 1);

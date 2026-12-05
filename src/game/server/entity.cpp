@@ -2,6 +2,7 @@
 
 #include "entity.h"
 #include "gamecontext.h"
+#include "pve_director.h"
 
 //////////////////////////////////////////////////
 // Entity
@@ -28,6 +29,8 @@ CEntity::CEntity(CGameWorld *pGameWorld, int ObjType)
 
 CEntity::~CEntity()
 {
+	if(GameServer() && GameServer()->m_pPveDirector)
+		GameServer()->m_pPveDirector->OnEntityRemoved(this);
 	GameWorld()->RemoveEntity(this);
 	Server()->SnapFreeID(m_ID);
 }

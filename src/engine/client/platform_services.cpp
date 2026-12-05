@@ -13,6 +13,7 @@
 #include <engine/shared/content_package_import.h>
 #include <engine/shared/community_challenge.h>
 #include <engine/serverbrowser.h>
+#include <game/client/party_skin.h>
 #include <game/version.h>
 
 #include <stdio.h>
@@ -643,6 +644,24 @@ class CNullPlatformServices : public IPlatformServices
 		if(pStatus)
 			mem_zero(pStatus, sizeof(*pStatus));
 	}
+	virtual bool SetPartyLocalSkin(const char *pSkinData)
+	{
+		(void)pSkinData;
+		return false;
+	}
+	virtual bool SendPartyChat(const char *pMessage)
+	{
+		(void)pMessage;
+		return false;
+	}
+	virtual int PartyChatCount() const { return 0; }
+	virtual bool PartyChatEntry(int Index, CPlatformPartyChatEntry *pEntry) const
+	{
+		(void)Index;
+		if(pEntry)
+			mem_zero(pEntry, sizeof(*pEntry));
+		return false;
+	}
 	virtual bool CreateLobby(EPlatformLobbyVisibility Visibility, int MaxMembers, int HostLocalPort)
 	{
 		(void)Visibility;
@@ -1064,6 +1083,8 @@ class CSteamPlatformServices : public IPlatformServices, public ISteamMatchmakin
 	bool m_OpenPartyInviteAfterCreate;
 	unsigned int m_ConsumedPartyLaunchGeneration;
 	CPlatformPartyLaunch m_PendingPartyLaunch;
+	char m_aLocalPartySkin[224];
+	CPlatformPartyChatLog m_PartyChat;
 	unsigned long long m_PendingLobbyJoinID;
 	unsigned long long m_HostedLobbyID;
 	int m_HostLocalPort;
@@ -1259,6 +1280,7 @@ class CSteamPlatformServices : public IPlatformServices, public ISteamMatchmakin
 	void JoinInvitedLobby(CSteamID Lobby);
 	void OnLobbyJoinRequested(GameLobbyJoinRequested_t *pRequest);
 	void OnLobbyMembersChanged(LobbyChatUpdate_t *pUpdate);
+	void OnLobbyChatMsg(LobbyChatMsg_t *pMsg);
 	void OnLobbyDataUpdated(LobbyDataUpdate_t *pUpdate);
 	void OnLobbyCreated(LobbyCreated_t *pResult, bool IOError);
 	void OnLobbyEntered(LobbyEnter_t *pResult, bool IOError);
@@ -1482,6 +1504,7 @@ class CSteamPlatformServices : public IPlatformServices, public ISteamMatchmakin
 	CCallback<CSteamPlatformServices, GetAuthSessionTicketResponse_t> m_AuthTicketCallback;
 	CCallback<CSteamPlatformServices, GameLobbyJoinRequested_t> m_LobbyJoinRequestedCallback;
 	CCallback<CSteamPlatformServices, LobbyChatUpdate_t> m_LobbyMembersChangedCallback;
+	CCallback<CSteamPlatformServices, LobbyChatMsg_t> m_LobbyChatMsgCallback;
 	CCallback<CSteamPlatformServices, LobbyDataUpdate_t> m_LobbyDataUpdatedCallback;
 	CCallback<CSteamPlatformServices, DownloadItemResult_t> m_WorkshopDownloadedCallback;
 	CCallback<CSteamPlatformServices, RemoteStoragePublishedFileSubscribed_t> m_WorkshopSubscribedCallback;
@@ -1570,6 +1593,7 @@ class CSteamPlatformServices : public IPlatformServices, public ISteamMatchmakin
 		  m_AuthTicketCallback(this, &CSteamPlatformServices::OnAuthTicketResponse),
 		  m_LobbyJoinRequestedCallback(this, &CSteamPlatformServices::OnLobbyJoinRequested),
 		  m_LobbyMembersChangedCallback(this, &CSteamPlatformServices::OnLobbyMembersChanged),
+		  m_LobbyChatMsgCallback(this, &CSteamPlatformServices::OnLobbyChatMsg),
 		  m_LobbyDataUpdatedCallback(this, &CSteamPlatformServices::OnLobbyDataUpdated),
 		  m_WorkshopDownloadedCallback(this, &CSteamPlatformServices::OnWorkshopDownloaded),
 		  m_WorkshopSubscribedCallback(this, &CSteamPlatformServices::OnWorkshopSubscribed),
@@ -1584,6 +1608,7 @@ class CSteamPlatformServices : public IPlatformServices, public ISteamMatchmakin
 		m_aPendingJoin[0] = 0;
 		m_aJoinFailure[0] = 0;
 		m_aLobbyCreateFailure[0] = 0;
+		m_aLocalPartySkin[0] = 0;
 		mem_zero(&m_PendingPartyLaunch, sizeof(m_PendingPartyLaunch));
 		mem_zero(m_aInputActionSets, sizeof(m_aInputActionSets));
 		mem_zero(m_aDigitalActions, sizeof(m_aDigitalActions));
@@ -2082,6 +2107,7 @@ class CSteamPlatformServices : public IPlatformServices, public ISteamMatchmakin
 		m_OpenPartyInviteAfterCreate = false;
 		m_ConsumedPartyLaunchGeneration = 0;
 		mem_zero(&m_PendingPartyLaunch, sizeof(m_PendingPartyLaunch));
+		m_PartyChat.Clear();
 	}
 	virtual unsigned long long PartyLobbyID() const
 	{
@@ -2135,6 +2161,11 @@ class CSteamPlatformServices : public IPlatformServices, public ISteamMatchmakin
 		pInfo->m_LobbyOwner = State.m_OwnerUserID == pInfo->m_UserID;
 		pInfo->m_PartyReadyRevision = str_toint(pReady);
 		pInfo->m_PartyReady = State.m_TargetRevision > 0 && pInfo->m_PartyReadyRevision == State.m_TargetRevision;
+		const char *pSkin = SteamMatchmaking()->GetLobbyMemberData(CSteamID(m_PartyLobbyID), User, "ns_skin");
+		if(pSkin && pSkin[0])
+			str_copy(pInfo->m_aPartySkin, pSkin, sizeof(pInfo->m_aPartySkin));
+		else if(pInfo->m_Local && m_aLocalPartySkin[0])
+			str_copy(pInfo->m_aPartySkin, m_aLocalPartySkin, sizeof(pInfo->m_aPartySkin));
 		return true;
 	}
 	virtual bool InvitePartyUser(unsigned long long UserID)
@@ -2269,6 +2300,29 @@ class CSteamPlatformServices : public IPlatformServices, public ISteamMatchmakin
 		pStatus->m_Stage = CLIENT_STAGE_CREATING_ROOM;
 		pStatus->m_Progress = m_PartyLobbyID ? 1.0f : 0.25f;
 		str_copy(pStatus->m_aErrorKey, m_aLobbyCreateFailure, sizeof(pStatus->m_aErrorKey));
+	}
+	virtual bool SetPartyLocalSkin(const char *pSkinData)
+	{
+		str_copy(m_aLocalPartySkin, pSkinData ? pSkinData : "", sizeof(m_aLocalPartySkin));
+		if(m_Initialized && m_PartyLobbyID && SteamMatchmaking())
+			SteamMatchmaking()->SetLobbyMemberData(CSteamID(m_PartyLobbyID), "ns_skin", m_aLocalPartySkin);
+		return m_Initialized;
+	}
+	virtual bool SendPartyChat(const char *pMessage)
+	{
+		if(!m_Initialized || !m_PartyLobbyID || !SteamMatchmaking() || !pMessage)
+			return false;
+		char aClean[240];
+		if(!SanitizePartyChatText(pMessage, aClean, sizeof(aClean)))
+			return false;
+		char aPacket[256];
+		str_format(aPacket, sizeof(aPacket), "NSCHAT:%s", aClean);
+		return SteamMatchmaking()->SendLobbyChatMsg(CSteamID(m_PartyLobbyID), aPacket, str_length(aPacket) + 1);
+	}
+	virtual int PartyChatCount() const { return m_PartyChat.Count(); }
+	virtual bool PartyChatEntry(int Index, CPlatformPartyChatEntry *pEntry) const
+	{
+		return m_PartyChat.Get(Index, pEntry);
 	}
 
 	virtual bool CreateLobby(EPlatformLobbyVisibility Visibility, int MaxMembers, int HostLocalPort)
@@ -3734,6 +3788,25 @@ void CSteamPlatformServices::OnLobbyMembersChanged(LobbyChatUpdate_t *pUpdate)
 		char aMembers[16];
 		str_format(aMembers, sizeof(aMembers), "%d", PartyMemberCount());
 		SteamFriends()->SetRichPresence("steam_player_group_size", aMembers);
+
+		const CSteamID ChangedUser(pUpdate->m_ulSteamIDUserChanged);
+		const char *pChangedName = ChangedUser.IsValid() ? SteamFriends()->GetFriendPersonaName(ChangedUser) : "";
+		if(pChangedName && pChangedName[0])
+		{
+			char aNotice[192];
+			if(pUpdate->m_rgfChatMemberStateChange & k_EChatMemberStateChangeEntered)
+			{
+				str_format(aNotice, sizeof(aNotice), "%s +", pChangedName);
+				m_PartyChat.Push(0, true, false, "", aNotice);
+			}
+			else if(pUpdate->m_rgfChatMemberStateChange &
+					(k_EChatMemberStateChangeLeft | k_EChatMemberStateChangeDisconnected |
+					 k_EChatMemberStateChangeKicked | k_EChatMemberStateChangeBanned))
+			{
+				str_format(aNotice, sizeof(aNotice), "%s -", pChangedName);
+				m_PartyChat.Push(0, true, false, "", aNotice);
+			}
+		}
 		return;
 	}
 	if(pUpdate->m_ulSteamIDLobby != m_CurrentLobbyID)
@@ -3747,6 +3820,30 @@ void CSteamPlatformServices::OnLobbyMembersChanged(LobbyChatUpdate_t *pUpdate)
 	char aMembers[16];
 	str_format(aMembers, sizeof(aMembers), "%d", SteamMatchmaking()->GetNumLobbyMembers(CSteamID(m_CurrentLobbyID)));
 	SteamFriends()->SetRichPresence("steam_player_group_size", aMembers);
+}
+
+void CSteamPlatformServices::OnLobbyChatMsg(LobbyChatMsg_t *pMsg)
+{
+	if(!pMsg || !m_PartyLobbyID || pMsg->m_ulSteamIDLobby != m_PartyLobbyID || !SteamMatchmaking())
+		return;
+	CSteamID Sender;
+	EChatEntryType EntryType = k_EChatEntryTypeInvalid;
+	char aRaw[512];
+	const int Bytes = SteamMatchmaking()->GetLobbyChatEntry(
+		CSteamID(m_PartyLobbyID), (int)pMsg->m_iChatID, &Sender, aRaw, (int)sizeof(aRaw) - 1, &EntryType);
+	if(Bytes <= 0 || EntryType != k_EChatEntryTypeChatMsg)
+		return;
+	aRaw[min(Bytes, (int)sizeof(aRaw) - 1)] = 0;
+	const char *pPayload = aRaw;
+	if(str_comp_num(pPayload, "NSCHAT:", 7) == 0)
+		pPayload += 7;
+	char aClean[256];
+	if(!SanitizePartyChatText(pPayload, aClean, sizeof(aClean)))
+		return;
+	const unsigned long long SenderID = Sender.ConvertToUint64();
+	const bool IsLocal = SteamUser() && Sender == SteamUser()->GetSteamID();
+	const char *pSenderName = (SteamFriends() && Sender.IsValid()) ? SteamFriends()->GetFriendPersonaName(Sender) : "Player";
+	m_PartyChat.Push(SenderID, false, IsLocal, pSenderName, aClean);
 }
 
 void CSteamPlatformServices::OnLobbyDataUpdated(LobbyDataUpdate_t *pUpdate)
@@ -4273,6 +4370,9 @@ void CSteamPlatformServices::OnLobbyCreated(LobbyCreated_t *pResult, bool IOErro
 			return;
 		}
 		SteamMatchmaking()->SetLobbyMemberData(Lobby, "ready_revision", "0");
+		if(m_aLocalPartySkin[0])
+			SteamMatchmaking()->SetLobbyMemberData(Lobby, "ns_skin", m_aLocalPartySkin);
+		m_PartyChat.Clear();
 		if(m_PendingPartyInviteUserID)
 		{
 			SteamMatchmaking()->InviteUserToLobby(Lobby, CSteamID(m_PendingPartyInviteUserID));
@@ -4371,6 +4471,9 @@ void CSteamPlatformServices::OnLobbyEntered(LobbyEnter_t *pResult, bool IOError)
 		m_ConsumedPartyLaunchGeneration =
 			(unsigned int)str_toint(SteamMatchmaking()->GetLobbyData(Lobby, "launch_generation"));
 		SteamMatchmaking()->SetLobbyMemberData(Lobby, "ready_revision", "0");
+		if(m_aLocalPartySkin[0])
+			SteamMatchmaking()->SetLobbyMemberData(Lobby, "ns_skin", m_aLocalPartySkin);
+		m_PartyChat.Clear();
 		return;
 	}
 	m_CurrentLobbyID = pResult->m_ulSteamIDLobby;

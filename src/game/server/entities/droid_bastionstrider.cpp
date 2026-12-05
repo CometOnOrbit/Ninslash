@@ -178,7 +178,7 @@ void CBastionStrider::TickShot(int i)
 			return;
 		}
 		s.m_Pos = Floor;
-		for(int c = 0; c < MAX_CHARACTERS; c++)
+		for(int c = 0; c < MAX_CLIENTS; c++)
 		{
 			CCharacter *pChr = GameServer()->GetPlayerChar(c);
 			if(!pChr || !pChr->IsAlive() || pChr->m_IsBot || m_aHitCooldown[c] > Server()->Tick())
@@ -268,7 +268,7 @@ void CBastionStrider::TickAct(int Elapsed)
 		{
 			m_Events |= 1;
 			m_Dashing = true;
-			for(int c = 0; c < MAX_CHARACTERS; c++)
+			for(int c = 0; c < MAX_CLIENTS; c++)
 				m_aHitCooldown[c] = 0;
 			GameServer()->CreateSound(m_Pos, SOUND_DASH);
 		}
@@ -278,7 +278,7 @@ void CBastionStrider::TickAct(int Elapsed)
 		m_Vel.x = m_Dir * Speed;
 		// Ram everything in front of the shield.
 		const vec2 Front = LocalToWorld(130.0f, 0.0f);
-		for(int c = 0; c < MAX_CHARACTERS; c++)
+		for(int c = 0; c < MAX_CLIENTS; c++)
 		{
 			CCharacter *pChr = GameServer()->GetPlayerChar(c);
 			if(!pChr || !pChr->IsAlive() || pChr->m_IsBot || m_aHitCooldown[c] > Server()->Tick())

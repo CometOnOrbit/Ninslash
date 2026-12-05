@@ -49,21 +49,24 @@ def main():
             if not getattr(args, f"{platform}_{kind}_root"):
                 parser.error(f"--platforms including {platform} requires --{platform}-{kind}-root")
 
+    def vdf_path(raw):
+        return Path(raw).as_posix() if raw else ""
+
     build_output = Path(args.build_output)
     values = dict(DEFAULTS)
     values.update({
         "PLAYTEST_APP_ID": args.playtest_app_id,
         # Separate SteamPipe working dirs per app so simultaneous depot IDs
         # (shared playtest) and sequential builds do not clobber each other.
-        "CLIENT_BUILD_OUTPUT": str(build_output / "client"),
-        "SERVER_BUILD_OUTPUT": str(build_output / "server"),
-        "CONTENT_ROOT": args.content_root,
-        "WINDOWS_CLIENT_ROOT": args.windows_client_root,
-        "LINUX_CLIENT_ROOT": args.linux_client_root,
-        "MACOS_CLIENT_ROOT": args.macos_client_root,
-        "WINDOWS_SERVER_ROOT": args.windows_server_root,
-        "LINUX_SERVER_ROOT": args.linux_server_root,
-        "MACOS_SERVER_ROOT": args.macos_server_root,
+        "CLIENT_BUILD_OUTPUT": (build_output / "client").as_posix(),
+        "SERVER_BUILD_OUTPUT": (build_output / "server").as_posix(),
+        "CONTENT_ROOT": vdf_path(args.content_root),
+        "WINDOWS_CLIENT_ROOT": vdf_path(args.windows_client_root),
+        "LINUX_CLIENT_ROOT": vdf_path(args.linux_client_root),
+        "MACOS_CLIENT_ROOT": vdf_path(args.macos_client_root),
+        "WINDOWS_SERVER_ROOT": vdf_path(args.windows_server_root),
+        "LINUX_SERVER_ROOT": vdf_path(args.linux_server_root),
+        "MACOS_SERVER_ROOT": vdf_path(args.macos_server_root),
         "VERSION": args.version,
         "GIT_COMMIT": args.git_commit,
         "CLIENT_SET_LIVE": args.client_set_live,

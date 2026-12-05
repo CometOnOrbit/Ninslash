@@ -36,6 +36,7 @@
 #include <game/pve/invasion_rules.h>
 #include <game/client/menu_expedition.h>
 #include <game/client/menu_home.h>
+#include <game/client/party_skin.h>
 #include <game/client/room_creation.h>
 #include <game/client/skelebank.h>
 #include <game/localization.h>
@@ -56,15 +57,15 @@ vec4 CMenus::ms_ColorTabbarActive = vec4(0.04f, 0.05f, 0.06f, 0.88f);
 vec4 CMenus::ms_ColorTabbarInactiveIngame;
 vec4 CMenus::ms_ColorTabbarActiveIngame;
 
-vec4 CMenus::ms_ColorBgDeep = vec4(0.012f, 0.016f, 0.024f, 0.90f);
-vec4 CMenus::ms_ColorBgPanel = vec4(0.048f, 0.056f, 0.070f, 0.74f);
-vec4 CMenus::ms_ColorBgInset = vec4(0.026f, 0.032f, 0.044f, 0.68f);
-vec4 CMenus::ms_ColorAccent = vec4(0.58f, 0.80f, 0.90f, 1.0f);
-vec4 CMenus::ms_ColorAccentDim = vec4(0.64f, 0.76f, 0.78f, 1.0f);
-vec4 CMenus::ms_ColorAccentWarm = vec4(0.90f, 0.70f, 0.46f, 1.0f);
-vec4 CMenus::ms_ColorDanger = vec4(0.86f, 0.38f, 0.40f, 1.0f);
-vec4 CMenus::ms_ColorText = vec4(0.93f, 0.95f, 0.97f, 1.0f);
-vec4 CMenus::ms_ColorGlassLine = vec4(0.86f, 0.90f, 0.94f, 0.12f);
+vec4 CMenus::ms_ColorBgDeep = vec4(0.032f, 0.042f, 0.058f, 0.94f);
+vec4 CMenus::ms_ColorBgPanel = vec4(0.064f, 0.078f, 0.104f, 0.88f);
+vec4 CMenus::ms_ColorBgInset = vec4(0.036f, 0.046f, 0.064f, 0.84f);
+vec4 CMenus::ms_ColorAccent = vec4(0.32f, 0.80f, 0.96f, 1.0f);
+vec4 CMenus::ms_ColorAccentDim = vec4(0.56f, 0.72f, 0.82f, 1.0f);
+vec4 CMenus::ms_ColorAccentWarm = vec4(0.96f, 0.72f, 0.28f, 1.0f);
+vec4 CMenus::ms_ColorDanger = vec4(0.92f, 0.34f, 0.36f, 1.0f);
+vec4 CMenus::ms_ColorText = vec4(0.95f, 0.97f, 0.99f, 1.0f);
+vec4 CMenus::ms_ColorGlassLine = vec4(0.86f, 0.92f, 0.98f, 0.14f);
 float CMenus::ms_PanelRounding = 5.0f;
 float CMenus::ms_ControlRounding = 4.0f;
 
@@ -328,6 +329,13 @@ CMenus::CMenus()
 	m_FilterPresetMenuOpen = false;
 	m_PlayDetailOpen = false;
 	m_PartyExpanded = false;
+	m_PartyChatSubpageOpen = false;
+	m_HomeSelectedSaveSlot = 1;
+	m_PartyChatInputOffset = 0.0f;
+	m_PartyChatLastSeenSeq = 0;
+	m_LastSyncedPartyLobbyID = 0;
+	m_aPartyChatInput[0] = 0;
+	m_aLastSyncedPartySkin[0] = 0;
 	m_PlayListHasFocus = false;
 	for(int i = 0; i < 128; i++)
 	{
@@ -820,7 +828,8 @@ void CMenus::DrawMenuPanel(const CUIRect *pRect, int Corners)
 		Corners == CUI::CORNER_ALL && pScreen && pRect->w >= pScreen->w * 0.52f && pRect->h >= pScreen->h * 0.48f;
 	if(CanvasSurface)
 	{
-		DrawOpenPageFrame(pRect);
+		if(OfflineFrontCanvas())
+			DrawOpenPageFrame(pRect);
 		return;
 	}
 
@@ -876,80 +885,35 @@ void CMenus::DrawOpenPageFrame(const CUIRect *pRect)
 		return;
 	const float A = MenuAlpha();
 	vec4 Ambient = ms_ColorBgDeep;
-	Ambient.a = 0.034f * A;
+	Ambient.a = max(0.76f * A, 0.62f);
+	vec4 Border = vec4(0.32f, 0.42f, 0.54f, max(0.28f, 0.38f * A));
 	const float Cut = min(ms_PanelRounding, pRect->h * .02f);
-	DrawTechShape(pRect, Ambient, Cut);
+	DrawGlassSurface(pRect, Ambient, Border, Cut, 1.6f);
 
 	const float x = pRect->x;
 	const float y = pRect->y;
 	const float w = pRect->w;
-	const float h = pRect->h;
-	const float Arm = clamp(min(w, h) * 0.028f, 8.0f, 18.0f);
-
+	const float TopY = y + 0.5f;
+	const float TopAccent = min(w * 0.24f, 140.0f);
 	Graphics()->TextureClear();
 	Graphics()->LinesBegin();
-
-	// Soft top accent edge (short bright segment, then faint span).
-	const float TopY = y + 0.5f;
-	const float TopAccent = min(w * 0.22f, 120.0f);
 	IGraphics::CLineItem TopBright(x + Cut, TopY, x + Cut + TopAccent, TopY);
 	IGraphics::CLineItem TopFaint(x + Cut + TopAccent, TopY, x + w - Cut, TopY);
-	Graphics()->SetColor(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 0.22f * A);
+	Graphics()->SetColor(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 0.48f * A);
 	Graphics()->LinesDraw(&TopBright, 1);
-	Graphics()->SetColor(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 0.08f * A);
+	Graphics()->SetColor(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 0.12f * A);
 	Graphics()->LinesDraw(&TopFaint, 1);
-
-	// Corner brackets — structural, not decorative noise.
-	vec4 Bracket = ms_ColorAccentDim;
-	Bracket.a = 0.28f * A;
-	Graphics()->SetColor(Bracket.r, Bracket.g, Bracket.b, Bracket.a);
-	IGraphics::CLineItem aCorners[8] = {
-		IGraphics::CLineItem(x, y + Arm, x, y),
-		IGraphics::CLineItem(x, y, x + Arm, y),
-		IGraphics::CLineItem(x + w - Arm, y, x + w, y),
-		IGraphics::CLineItem(x + w, y, x + w, y + Arm),
-		IGraphics::CLineItem(x, y + h - Arm, x, y + h),
-		IGraphics::CLineItem(x, y + h, x + Arm, y + h),
-		IGraphics::CLineItem(x + w - Arm, y + h, x + w, y + h),
-		IGraphics::CLineItem(x + w, y + h - Arm, x + w, y + h)};
-	Graphics()->LinesDraw(aCorners, 8);
 	Graphics()->LinesEnd();
 }
 
 bool CMenus::OfflineFrontCanvas() const
 {
-	if(Client()->State() != IClient::STATE_OFFLINE)
-		return false;
-	switch(g_Config.m_UiPage)
-	{
-	case PAGE_FRONT:
-	case PAGE_NEWS:
-	case PAGE_INTERNET:
-	case PAGE_LAN:
-	case PAGE_FAVORITES:
-	case PAGE_DEMOS:
-	case PAGE_SETTINGS:
-	case PAGE_CUSTOMIZE:
-	case PAGE_MODS:
-	case PAGE_STEAM:
-	case PAGE_LOCAL_SERVER:
-	case PAGE_TUTORIAL_SELECT:
-	case PAGE_EXPEDITION:
-		return true;
-	default:
-		return false;
-	}
+	return Client()->State() == IClient::STATE_OFFLINE && g_Config.m_UiPage == PAGE_FRONT;
 }
 
 void CMenus::RenderOfflineBackButton(CUIRect *pHeader)
 {
-	if(!pHeader || Client()->State() != IClient::STATE_OFFLINE)
-		return;
-	CUIRect Back;
-	pHeader->VSplitRight(130.0f, pHeader, &Back);
-	static int s_OfflineBack;
-	if(DoButton_Menu(&s_OfflineBack, Localize("Back"), 0, &Back))
-		g_Config.m_UiPage = PAGE_FRONT;
+	(void)pHeader;
 }
 
 void CMenus::RenderPageHeader(CUIRect *pView, const char *pTitle)
@@ -957,10 +921,9 @@ void CMenus::RenderPageHeader(CUIRect *pView, const char *pTitle)
 	if(!pView)
 		return;
 	CUIRect Header;
-	pView->HSplitTop(48.0f, &Header, pView);
-	pView->HSplitTop(12.0f, 0, pView);
-	RenderOfflineBackButton(&Header);
-	UI()->DoLabelScaled(&Header, Localize(pTitle), 22.0f, -1);
+	pView->HSplitTop(34.0f, &Header, pView);
+	pView->HSplitTop(8.0f, 0, pView);
+	UI()->DoLabelScaled(&Header, Localize(pTitle), 18.0f, -1);
 	DrawAccentUnderline(&Header);
 }
 
@@ -1535,72 +1498,65 @@ int CMenus::DoButton_Menu(
 	const float Press = Active ? AnimPressed(pID) : 0.0f;
 	const float Activity = max(Hover, Selected);
 	const bool Ghost = Style == BUTTONSTYLE_GHOST;
-	const float Grow = Hover * 2.0f - Press * 1.4f;
+	const float InsetAmount = Press * 0.75f;
 	CUIRect VisualRect = *pRect;
-	VisualRect.x -= Grow * 0.5f;
-	VisualRect.y -= Grow * 0.5f;
-	VisualRect.w += Grow;
-	VisualRect.h += Grow;
+	VisualRect.Margin(InsetAmount, &VisualRect);
 
-	vec4 FillBase = vec4(0.038f, 0.048f, 0.062f, 0.78f);
-	vec4 FillHot = vec4(0.058f, 0.072f, 0.092f, 0.90f);
-	vec4 BorderBase = vec4(0.42f, 0.50f, 0.58f, 0.46f);
-	vec4 BorderHot = vec4(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 0.70f);
+	vec4 FillBase = vec4(0.056f, 0.070f, 0.094f, 0.88f);
+	vec4 FillHot = vec4(0.082f, 0.104f, 0.138f, 0.95f);
+	vec4 BorderBase = vec4(0.36f, 0.45f, 0.56f, 0.44f);
+	vec4 BorderHot = vec4(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 0.82f);
 
 	if(Style == BUTTONSTYLE_DANGER)
 	{
-		FillBase = vec4(0.16f, 0.045f, 0.055f, 0.82f);
-		FillHot = vec4(0.26f, 0.070f, 0.085f, 0.92f);
-		BorderBase = vec4(ms_ColorDanger.r, ms_ColorDanger.g, ms_ColorDanger.b, 0.50f);
+		FillBase = vec4(0.19f, 0.055f, 0.068f, 0.88f);
+		FillHot = vec4(0.30f, 0.085f, 0.102f, 0.95f);
+		BorderBase = vec4(ms_ColorDanger.r, ms_ColorDanger.g, ms_ColorDanger.b, 0.56f);
 		BorderHot = ms_ColorDanger;
 	}
 	else if(Style == BUTTONSTYLE_ACCENT)
 	{
-		FillBase = vec4(0.042f, 0.078f, 0.098f, 0.88f);
-		FillHot = vec4(0.055f, 0.110f, 0.135f, 0.94f);
-		BorderBase = vec4(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 0.52f);
+		FillBase = vec4(0.055f, 0.135f, 0.185f, 0.92f);
+		FillHot = vec4(0.080f, 0.185f, 0.245f, 0.97f);
+		BorderBase = vec4(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 0.62f);
 		BorderHot = ms_ColorAccent;
 	}
 	else if(Ghost)
 	{
-		FillBase = vec4(0.030f, 0.038f, 0.050f, 0.38f);
-		FillHot = vec4(0.048f, 0.060f, 0.078f, 0.64f);
-		BorderBase = vec4(0.44f, 0.52f, 0.60f, 0.30f);
-		BorderHot = vec4(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 0.55f);
+		FillBase = vec4(0.042f, 0.054f, 0.072f, 0.42f);
+		FillHot = vec4(0.068f, 0.088f, 0.118f, 0.78f);
+		BorderBase = vec4(0.36f, 0.45f, 0.56f, 0.24f);
+		BorderHot = vec4(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 0.65f);
 	}
 
-	vec4 Fill = MixColor(FillBase, FillHot, max(Hover, Selected * 0.62f));
-	vec4 Border = MixColor(BorderBase, BorderHot, max(Hover, Selected * 0.88f));
+	vec4 Fill = MixColor(FillBase, FillHot, max(Hover, Selected * 0.72f));
+	vec4 Border = MixColor(BorderBase, BorderHot, max(Hover, Selected * 0.90f));
 	if(Press > 0.0f)
 		Fill = MixColor(Fill, vec4(Fill.r * 0.78f, Fill.g * 0.80f, Fill.b * 0.82f, Fill.a), Press);
 
-	const float Cut = min(4.5f, min(VisualRect.w, VisualRect.h) * 0.10f);
-	if(Activity > 0.02f && !Ghost)
-	{
-		const float Expand = 0.5f + Activity * 0.8f;
-		CUIRect Glow = VisualRect;
-		Glow.x -= Expand;
-		Glow.y -= Expand;
-		Glow.w += Expand * 2.0f;
-		Glow.h += Expand * 2.0f;
-		vec4 GlowColor = Style == BUTTONSTYLE_DANGER ? ms_ColorDanger : ms_ColorAccent;
-		GlowColor.a = (0.016f + 0.036f * Activity) * (1.0f - Press * 0.50f);
-		DrawTechShape(&Glow, GlowColor, Cut + Expand);
-	}
+	const float Cut = min(4.0f, min(VisualRect.w, VisualRect.h) * 0.10f);
 	const float Depth =
-		Ghost ? max(0.0f, Activity * 0.6f - Press * 0.4f) : max(0.12f, 1.0f + Hover * 0.28f - Press * 0.85f);
+		Ghost ? max(0.0f, Activity * 0.5f - Press * 0.35f) : max(0.10f, 0.85f + Hover * 0.20f - Press * 0.65f);
 	DrawGlassSurface(&VisualRect, Fill, Border, Cut, Depth);
 
+	if((Style == BUTTONSTYLE_ACCENT || Style == BUTTONSTYLE_DANGER || Selected > 0.05f) && VisualRect.h >= 20.0f)
+	{
+		vec4 BarColor = Style == BUTTONSTYLE_DANGER ? ms_ColorDanger : ms_ColorAccent;
+		BarColor.a = Style == BUTTONSTYLE_NORMAL ? (0.85f * Selected) : (0.72f + 0.28f * Activity);
+		CUIRect AccentBar = {VisualRect.x + 1.5f, VisualRect.y + 4.5f, 2.4f, max(4.0f, VisualRect.h - 9.0f)};
+		RenderTools()->DrawUIRect(&AccentBar, BarColor, CUI::CORNER_ALL, 1.0f);
+	}
+
 	CUIRect Temp;
-	VisualRect.HMargin(max(2.0f, VisualRect.h * 0.12f), &Temp);
-	Temp.VMargin(max(8.0f, Cut + 6.0f), &Temp);
-	const bool TwoLine = pHint && pHint[0] && Temp.h >= 34.0f;
+	VisualRect.HMargin(max(3.0f, VisualRect.h * 0.12f), &Temp);
+	Temp.VMargin(max(10.0f, Cut + 7.0f), &Temp);
+	const bool TwoLine = pHint && pHint[0] && Temp.h >= 30.0f;
 	const int Align = TwoLine ? -1 : 0;
-	TextRender()->TextColor(Active ? 1.0f : 0.52f, Active ? 1.0f : 0.55f, Active ? 1.0f : 0.60f, 1.0f);
+	TextRender()->TextColor(Active ? 0.96f : 0.52f, Active ? 0.98f : 0.55f, Active ? 1.0f : 0.60f, 1.0f);
 	if(TwoLine)
 	{
-		float TitleSize = clamp(Temp.h * 0.34f, 13.0f, 26.0f);
-		float HintSize = clamp(TitleSize * 0.62f, 10.0f, 16.0f);
+		float TitleSize = clamp(Temp.h * 0.33f, 13.0f, 19.0f);
+		float HintSize = clamp(TitleSize * 0.64f, 9.5f, 12.5f);
 		TitleSize = FitLabelFontSize(TextRender(), pText, TitleSize, Temp.w);
 		HintSize = FitLabelFontSize(TextRender(), pHint, HintSize, Temp.w);
 		const float BlockH = TitleSize + 4.0f + HintSize;
@@ -1614,11 +1570,11 @@ int CMenus::DoButton_Menu(
 		const vec4 Muted = ThemeTextMuted();
 		TextRender()->TextColor(Muted.r, Muted.g, Muted.b, 1.0f);
 		UI()->DoLabel(&Hint, pHint, HintSize, Align);
-		TextRender()->TextColor(Active ? 1.0f : 0.52f, Active ? 1.0f : 0.55f, Active ? 1.0f : 0.60f, 1.0f);
+		TextRender()->TextColor(Active ? 0.96f : 0.52f, Active ? 0.98f : 0.55f, Active ? 1.0f : 0.60f, 1.0f);
 	}
 	else
 	{
-		float FontSize = clamp(Temp.h * 0.42f, 11.0f, 22.0f);
+		float FontSize = clamp(Temp.h * 0.42f, 11.0f, 16.5f);
 		FontSize = FitLabelFontSize(TextRender(), pText, FontSize, Temp.w);
 		CUIRect Label = Temp;
 		Label.y = Temp.y + max(0.0f, (Temp.h - FontSize) * 0.5f);
@@ -2305,25 +2261,32 @@ int CMenus::RenderMenubar(CUIRect r)
 	}
 	const bool Offline = Client()->State() == IClient::STATE_OFFLINE;
 	m_ActivePage = Offline ? g_Config.m_UiPage : m_GamePage;
-	const bool Compact = r.w < 142.0f;
 	CClientAsyncStatus SteamHostStatus;
 	Client()->SteamHostedGameStatus(&SteamHostStatus);
 	const bool ManagedLocalGameActive =
 		m_LocalServerState == LOCAL_SERVER_STARTING || m_LocalServerState == LOCAL_SERVER_RUNNING;
 	const bool SteamHostedGameActive =
 		SteamHostStatus.m_State == CLIENT_ASYNC_WORKING || SteamHostStatus.m_State == CLIENT_ASYNC_SUCCEEDED;
-	const char *apOfflineLabels[] = {"Play", "Expedition", "Training", "Customize", "Research", "Workshop", "Settings"};
-	const int aOfflinePages[] = {
-		PAGE_LOCAL_SERVER, PAGE_EXPEDITION, PAGE_TUTORIAL_SELECT, PAGE_CUSTOMIZE, PAGE_RESEARCH, PAGE_MODS, PAGE_SETTINGS};
+
+	const char *apOfflineLabels[] = {
+		"Home", "Expedition", "Play rooms", "Training", "Customize", "Research", "Workshop", "Demos", "Settings"};
+	const int aOfflinePages[] = {PAGE_FRONT,
+								 PAGE_EXPEDITION,
+								 PAGE_INTERNET,
+								 PAGE_TUTORIAL_SELECT,
+								 PAGE_CUSTOMIZE,
+								 PAGE_RESEARCH,
+								 PAGE_MODS,
+								 PAGE_DEMOS,
+								 PAGE_SETTINGS};
 	const char *apGameLabels[] = {"Continue",
 								  "Game",
 								  InGameRoomActionLabel(ManagedLocalGameActive, SteamHostedGameActive),
 								  "Players",
 								  "Server",
 								  "Vote",
-							  "Research",
-								  "Settings",
-								  "Leave"};
+								  "Research",
+								  "Settings"};
 	const int aGamePages[] = {-2,
 							  PAGE_GAME,
 							  PAGE_LOCAL_SERVER,
@@ -2331,30 +2294,30 @@ int CMenus::RenderMenubar(CUIRect r)
 							  PAGE_SERVER_INFO,
 							  PAGE_CALLVOTE,
 							  PAGE_RESEARCH,
-							  PAGE_SETTINGS,
-							  -3};
+							  PAGE_SETTINGS};
+
 	const char **apLabels = Offline ? apOfflineLabels : apGameLabels;
 	const int *pPages = Offline ? aOfflinePages : aGamePages;
-	const int Count = Offline ? 7 : 9;
-	// Directional input belongs to the page content. The rail remains a mouse
-	// target, while LB/RB provide a predictable controller route between pages.
+	const int Count = Offline ? 9 : 8;
 	const bool ControllerOwnsContent = UsesNonMouseInput();
-	static int s_aNavigationButtons[9];
-	static int s_BackToHome;
-	static int s_QuitButton;
+	static int s_aNavigationButtons[10];
+	static int s_BrandButton;
+	static int s_StatusPillButton;
+	static int s_RightExitButton;
 	int NewPage = -1;
 	m_ControllerFocusRegistrationEnabled = false;
+
 	auto NavigationIndexForPage = [&]()
 	{
 		for(int i = 0; i < Count; i++)
 			if(pPages[i] == m_ActivePage)
 				return i;
-		// The offline Play tabs share one top-level destination in the rail.
-		if(Offline && pPages[0] == PAGE_LOCAL_SERVER &&
-			(m_ActivePage == PAGE_INTERNET || m_ActivePage == PAGE_LAN || m_ActivePage == PAGE_FAVORITES))
-			return 0;
-		if(Offline && pPages[4] == PAGE_MODS && m_ActivePage == PAGE_STEAM)
-			return 4;
+		if(Offline &&
+		   (m_ActivePage == PAGE_INTERNET || m_ActivePage == PAGE_LAN || m_ActivePage == PAGE_FAVORITES ||
+			m_ActivePage == PAGE_LOCAL_SERVER))
+			return 2;
+		if(Offline && m_ActivePage == PAGE_STEAM)
+			return 6;
 		return -1;
 	};
 
@@ -2368,149 +2331,164 @@ int CMenus::RenderMenubar(CUIRect r)
 		NewPage = pPages[m_NavigationFocus];
 		m_ControllerTabDirection = 0;
 	}
-
-	if(!ControllerOwnsContent)
-	{
-		for(int i = 0; i < m_NumInputEvents; i++)
-		{
-			const IInput::CEvent &Event = m_aInputEvents[i];
-			if(!(Event.m_Flags & (IInput::FLAG_PRESS | IInput::FLAG_REPEAT)))
-				continue;
-			const bool Up = Event.m_Key == KEY_UP || Event.m_Key == KEY_GAMEPAD_BUTTON_DPAD_UP ||
-				Event.m_Key == KEY_LEFT || Event.m_Key == KEY_GAMEPAD_BUTTON_DPAD_LEFT;
-			const bool Down = Event.m_Key == KEY_DOWN || Event.m_Key == KEY_GAMEPAD_BUTTON_DPAD_DOWN ||
-				Event.m_Key == KEY_RIGHT || Event.m_Key == KEY_GAMEPAD_BUTTON_DPAD_RIGHT;
-			if(Up || Down)
-				m_NavigationHasFocus = true;
-			if(m_NavigationHasFocus && Up)
-				m_NavigationFocus = (m_NavigationFocus + Count - 1) % Count;
-			if(m_NavigationHasFocus && Down)
-				m_NavigationFocus = (m_NavigationFocus + 1) % Count;
-		}
-	}
 	m_NavigationFocus = clamp(m_NavigationFocus, 0, Count - 1);
 
-	CUIRect Rail = r;
-	Rail.HMargin(2.0f, &Rail);
-	vec4 RailFill = ms_ColorBgDeep;
-	RailFill.a = (m_ActivePage == PAGE_RESEARCH ? .78f : .22f) * MenuAlpha();
-	DrawTechShape(&Rail, RailFill, min(5.0f, Rail.h * .02f));
-	vec4 RailLine = ms_ColorGlassLine;
-	RailLine.a = .10f * MenuAlpha();
-	DrawTechOutline(&Rail, RailLine, vec4(0.0f, 0.0f, 0.0f, .12f), min(5.0f, Rail.h * .02f));
+	// Top persistent horizontal navigation bar backdrop
+	vec4 BarFill = vec4(0.022f, 0.030f, 0.044f, max(0.88f * MenuAlpha(), 0.78f));
+	RenderTools()->DrawUIRect(&r, BarFill, 0, 0.0f);
+	Graphics()->TextureClear();
+	Graphics()->LinesBegin();
+	const float BottomY = r.y + r.h - 0.5f;
+	IGraphics::CLineItem BarLine(r.x, BottomY, r.x + r.w, BottomY);
+	Graphics()->SetColor(0.30f, 0.44f, 0.58f, 0.38f);
+	Graphics()->LinesDraw(&BarLine, 1);
+	Graphics()->LinesEnd();
 
-	CUIRect Header, NavigationItems, StatusArea;
-	Rail.HSplitTop(58.0f, &Header, &NavigationItems);
-	NavigationItems.HSplitBottom(72.0f, &NavigationItems, &StatusArea);
-	Header.Margin(8.0f, &Header);
+	CUIRect Inner;
+	LayoutCenterPanel(&r, &Inner);
+	Inner.VMargin(10.0f, &Inner);
+	Inner.HMargin(4.0f, &Inner);
+	const bool Compact = Inner.w < 860.0f;
+
+	// Left clickable brand mark
+	CUIRect BrandRect, TabsArea, RightArea;
+	Inner.VSplitLeft(Compact ? 86.0f : 108.0f, &BrandRect, &TabsArea);
+	TabsArea.VSplitLeft(Compact ? 6.0f : 12.0f, 0, &TabsArea);
+
+	const float BrandHover = AnimHover(&s_BrandButton);
+	if(BrandHover > 0.02f)
+	{
+		vec4 BrandGlow = ms_ColorAccent;
+		BrandGlow.a = 0.10f * BrandHover;
+		RenderTools()->DrawUIRect(&BrandRect, BrandGlow, CUI::CORNER_ALL, 3.0f);
+	}
+	CUIRect BrandIcon, BrandLabel;
+	BrandRect.VSplitLeft(20.0f, &BrandIcon, &BrandLabel);
+	BrandIcon.Margin(3.0f, &BrandIcon);
+	DrawNavigationIcon(BrandIcon, 0, Offline ? (m_ActivePage == PAGE_FRONT || BrandHover > 0.2f) : true);
+	BrandLabel.y += max(0.0f, (BrandLabel.h - 12.5f * UI()->Scale()) * 0.5f - 1.0f);
+	TextRender()->TextColor(0.95f, 0.98f, 1.0f, 1.0f);
+	UI()->DoLabelScaled(&BrandLabel, "NINSLASH", Compact ? 11.0f : 12.5f, -1);
+	TextRender()->TextColor(1, 1, 1, 1);
+	if(UI()->DoButtonLogic(&s_BrandButton, "NINSLASH", 0, &BrandRect))
+	{
+		if(Offline)
+			NewPage = PAGE_FRONT;
+		else
+			SetActive(false);
+	}
+
+	// Right status pill + Quit / Leave button
+	IPlatformServices *pPlatform = Kernel()->RequestInterface<IPlatformServices>();
+	CPlatformPartyState TopParty;
+	const bool InParty = pPlatform && pPlatform->Available() && pPlatform->PartyState(&TopParty);
+	const int PartyMembers = InParty ? pPlatform->PartyMemberCount() : 0;
+
+	const float ExitW = Compact ? 54.0f : 64.0f;
+	const float StatusW = Compact ? 0.0f : (InParty ? 104.0f : 94.0f);
+	const float RightTotalW = ExitW + (StatusW > 0.0f ? (StatusW + 6.0f) : 0.0f);
+	TabsArea.VSplitRight(RightTotalW, &TabsArea, &RightArea);
+	TabsArea.VSplitRight(Compact ? 6.0f : 10.0f, &TabsArea, 0);
+
+	CUIRect ExitBtn;
+	RightArea.VSplitRight(ExitW, &RightArea, &ExitBtn);
+	if(StatusW > 0.0f)
+	{
+		RightArea.VSplitRight(6.0f, &RightArea, 0);
+		char aStatusText[96];
+		vec4 StatusColor = ms_ColorAccentDim;
+		if(InParty)
+		{
+			str_format(aStatusText, sizeof(aStatusText), "%s %d/16", Localize("Party"), PartyMembers);
+			StatusColor = ms_ColorAccent;
+		}
+		else if(pPlatform && pPlatform->Available())
+		{
+			str_copy(aStatusText, Localize("Steam · online"), sizeof(aStatusText));
+			StatusColor = ms_ColorAccent;
+		}
+		else
+			str_copy(aStatusText, Localize("Offline ready"), sizeof(aStatusText));
+
+		DrawStatusBadge(RightArea, aStatusText, StatusColor);
+		if(UI()->DoButtonLogic(&s_StatusPillButton, aStatusText, 0, &RightArea))
+		{
+			if(Offline)
+				NewPage = PAGE_FRONT;
+		}
+	}
+
 	if(Offline)
 	{
-		if(DoButton_Menu(&s_BackToHome, Localize("Back to main menu"), 0, &Header, BUTTONSTYLE_GHOST))
-			g_Config.m_UiPage = PAGE_FRONT;
+		if(DoButton_Menu(&s_RightExitButton, Localize("Quit"), 0, &ExitBtn, BUTTONSTYLE_DANGER))
+			m_Popup = POPUP_QUIT;
 	}
 	else
 	{
-		TextRender()->TextColor(0.92f, 0.94f, 0.96f, 1.0f);
-		UI()->DoLabelScaled(&Header, Compact ? "NS" : "NINSLASH", Compact ? 11.0f : 10.0f, -1);
-		TextRender()->TextColor(1, 1, 1, 1);
+		if(DoButton_Menu(&s_RightExitButton, Localize("Leave"), 0, &ExitBtn, BUTTONSTYLE_DANGER))
+		{
+			if(InGameLeaveAction(g_Config.m_ClTutorialActive != 0) == INGAME_LEAVE_OPEN_TUTORIAL_EXIT)
+				m_Popup = POPUP_TUTORIAL_EXIT;
+			else
+			{
+				if(SteamHostedGameActive)
+					Client()->StopSteamHostedGame();
+				Client()->Disconnect();
+				g_Config.m_UiPage = PAGE_FRONT;
+				m_GamePage = PAGE_GAME;
+			}
+		}
 	}
 
-	NavigationItems.Margin(6.0f, &NavigationItems);
+	// Horizontal center-left tabs
+	const int CurrentActiveIdx = NavigationIndexForPage();
+	const float TabGap = Compact ? 2.0f : 4.0f;
+	const float TabW = max(36.0f, (TabsArea.w - TabGap * (Count - 1)) / (float)Count);
 	for(int i = 0; i < Count; i++)
 	{
-		CUIRect Button;
-		const float Height = min(44.0f, NavigationItems.h / max(1, Count - i));
-		NavigationItems.HSplitTop(Height, &Button, &NavigationItems);
-		Button.VMargin(1.5f, &Button);
+		CUIRect Tab = {TabsArea.x + i * (TabW + TabGap), TabsArea.y, TabW, TabsArea.h};
 		const char *pText = Localize(apLabels[i]);
 		const bool Focused = !ControllerOwnsContent && m_NavigationHasFocus && m_NavigationFocus == i;
-		const bool PageSelected = pPages[i] == m_ActivePage;
-		const bool Activated = DoButton_Menu(&s_aNavigationButtons[i],
-											 pText,
-											 PageSelected || Focused,
-											 &Button,
-															pPages[i] == -3 ? BUTTONSTYLE_DANGER : BUTTONSTYLE_GHOST) ||
-											   (!ControllerOwnsContent && Focused && UsesNonMouseInput() && m_EnterPressed);
-		const float SelectedAmount = AnimSelected(&s_aNavigationButtons[i], PageSelected || Focused, 0.0f);
-		if(SelectedAmount > 0.01f)
+		const bool PageSelected = (i == CurrentActiveIdx) || (pPages[i] == m_ActivePage);
+		const float Hover = AnimHover(&s_aNavigationButtons[i]);
+		const float Sel = AnimSelected(&s_aNavigationButtons[i], PageSelected || Focused);
+		const float Activity = max(Hover, Sel);
+
+		if(Activity > 0.02f)
 		{
-			CUIRect Indicator = Button;
-			Indicator.VSplitLeft(2.0f, &Indicator, 0);
-			Indicator.Margin(2.0f, &Indicator);
-			Indicator.h *= MenuEaseOutCubic(SelectedAmount);
-			vec4 IndicatorColor = ms_ColorAccent;
-			IndicatorColor.a *= SelectedAmount;
-			DrawTechShape(&Indicator, IndicatorColor, min(1.5f, Indicator.w * .45f));
+			vec4 TabFill = MixColor(vec4(0.06f, 0.10f, 0.15f, 0.0f), vec4(0.10f, 0.22f, 0.32f, 0.65f), Activity);
+			RenderTools()->DrawUIRect(&Tab, TabFill, CUI::CORNER_T, 3.5f);
 		}
-		CUIRect Index = Button;
-		Index.VSplitLeft(24.0f, &Index, &Button);
-		char aIndex[8];
-		str_format(aIndex, sizeof(aIndex), "%02d", i + 1);
-		TextRender()->TextColor(ms_ColorAccentDim.r, ms_ColorAccentDim.g, ms_ColorAccentDim.b, PageSelected || Focused ? 1.0f : .56f);
-		UI()->DoLabelScaled(&Index, aIndex, Compact ? 7.0f : 7.5f, -1);
-		TextRender()->TextColor(1, 1, 1, 1);
-		if(Activated)
+		if(Sel > 0.02f)
 		{
-			m_EnterPressed = false;
+			CUIRect Underline = {Tab.x + 5.0f, r.y + r.h - 2.5f, max(6.0f, Tab.w - 10.0f), 2.5f};
+			vec4 LineCol = ms_ColorAccent;
+			LineCol.a = Sel;
+			RenderTools()->DrawUIRect(&Underline, LineCol, CUI::CORNER_T, 1.2f);
+		}
+
+		CUIRect LabelRect = Tab;
+		LabelRect.VMargin(3.0f, &LabelRect);
+		const float TargetFont = Compact ? 9.5f : 10.8f;
+		const float FontSize = FitScaledLabelFontSize(TextRender(), pText, TargetFont, LabelRect.w, UI()->Scale());
+		LabelRect.y += max(0.0f, (LabelRect.h - FontSize * UI()->Scale()) * 0.5f - 1.0f);
+		if(PageSelected || Focused)
+			TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
+		else if(Hover > 0.15f)
+			TextRender()->TextColor(0.90f, 0.95f, 1.0f, 1.0f);
+		else
+			TextRender()->TextColor(0.68f, 0.76f, 0.84f, 0.95f);
+		UI()->DoLabelScaled(&LabelRect, pText, FontSize, 0);
+		TextRender()->TextColor(1, 1, 1, 1);
+
+		if(UI()->DoButtonLogic(&s_aNavigationButtons[i], pText, PageSelected || Focused, &Tab) != 0)
+		{
 			m_NavigationFocus = i;
 			if(pPages[i] == -2)
 				SetActive(false);
-			else if(pPages[i] == -3)
-			{
-				if(InGameLeaveAction(g_Config.m_ClTutorialActive != 0) == INGAME_LEAVE_OPEN_TUTORIAL_EXIT)
-					m_Popup = POPUP_TUTORIAL_EXIT;
-				else
-				{
-					if(SteamHostedGameActive)
-						Client()->StopSteamHostedGame();
-					Client()->Disconnect();
-					g_Config.m_UiPage = PAGE_FRONT;
-					m_GamePage = PAGE_GAME;
-				}
-			}
 			else
 				NewPage = pPages[i];
 		}
-	}
-
-	IPlatformServices *pPlatform = Kernel()->RequestInterface<IPlatformServices>();
-	char aIdentity[128];
-	if(pPlatform && pPlatform->Available())
-	{
-		str_copy(aIdentity, Localize("Steam · online"), sizeof(aIdentity));
-	}
-	else
-		str_copy(aIdentity, Localize("Standalone · UDP ready"), sizeof(aIdentity));
-	StatusArea.Margin(6.0f, &StatusArea);
-	CUIRect Status, Quit;
-	StatusArea.HSplitTop(28.0f, &Status, &Quit);
-	DrawStatusBadge(Status, aIdentity, ms_ColorAccentDim);
-	if(UsesGamepadInput())
-	{
-		CUIRect Hints;
-		Quit.HSplitBottom(22.0f, &Quit, &Hints);
-		CUIRect SelectHint, PageHint;
-		Hints.HSplitTop(11.0f, &SelectHint, &PageHint);
-		TextRender()->TextColor(ms_ColorAccentDim.r, ms_ColorAccentDim.g, ms_ColorAccentDim.b, .82f);
-		UI()->DoLabelScaled(&SelectHint, Localize("A Select / B Back"), 6.5f, -1);
-		UI()->DoLabelScaled(&PageHint, Localize("LB/RB Pages"), 6.5f, -1);
-		TextRender()->TextColor(1, 1, 1, 1);
-	}
-	else if(UsesNonMouseInput())
-	{
-		CUIRect Hints;
-		Quit.HSplitBottom(22.0f, &Quit, &Hints);
-		CUIRect SelectHint, PageHint;
-		Hints.HSplitTop(11.0f, &SelectHint, &PageHint);
-		TextRender()->TextColor(ms_ColorAccentDim.r, ms_ColorAccentDim.g, ms_ColorAccentDim.b, .82f);
-		UI()->DoLabelScaled(&SelectHint, Localize("Enter Select / Esc Back"), 6.5f, -1);
-		UI()->DoLabelScaled(&PageHint, Localize("Arrow keys navigate"), 6.5f, -1);
-		TextRender()->TextColor(1, 1, 1, 1);
-	}
-	if(Offline)
-	{
-		if(DoButton_Menu(&s_QuitButton, Localize("Quit"), 0, &Quit, BUTTONSTYLE_GHOST))
-			m_Popup = POPUP_QUIT;
 	}
 
 	if(NewPage != -1)
@@ -2521,9 +2499,16 @@ int CMenus::RenderMenubar(CUIRect r)
 				OpenResearchPage();
 			else
 				g_Config.m_UiPage = NewPage;
-			if(NewPage == PAGE_LOCAL_SERVER)
+			if(NewPage == PAGE_INTERNET)
 			{
 				m_PlayTab = 0;
+				ServerBrowser()->Refresh(IServerBrowser::TYPE_INTERNET);
+				if(pPlatform && pPlatform->Available())
+					pPlatform->RefreshLobbyList();
+			}
+			else if(NewPage == PAGE_LOCAL_SERVER)
+			{
+				m_PlayTab = 1;
 				m_CreateRoomStep = 0;
 				if(LocalGameModeIsExpedition(g_Config.m_ClLocalServerMode))
 					m_LocalServerFocus = LOCAL_MODE_INVASION;
@@ -2542,7 +2527,7 @@ int CMenus::RenderMenubar(CUIRect r)
 			if(NewPage == PAGE_LOCAL_SERVER)
 			{
 				m_PlayTab = 1;
-				m_CreateRoomStep = 0; // CREATE_ROOM_CHOOSE_MODE (declared with the room model below)
+				m_CreateRoomStep = 0;
 				if(LocalGameModeIsExpedition(g_Config.m_ClLocalServerMode))
 					m_LocalServerFocus = LOCAL_MODE_INVASION;
 				else
@@ -4333,24 +4318,34 @@ void CMenus::RenderCreateRoom(CUIRect MainView)
 
 				// staggered fade-in + slide-up
 				float Fade = clamp((s_CardAnimTimer - Index * 0.03f) * 2.5f, 0.0f, 1.0f);
-				float Hover = AnimHover(&s_aModeButtons[Mode]);
 				Card.y += (1.0f - Fade) * L(10.0f);
 
-				// button underneath, renders selection border when focused
-				if(DoButton_Menu(&s_aModeButtons[Mode], "", Selected, &Card,
-								Selected ? BUTTONSTYLE_ACCENT : BUTTONSTYLE_NORMAL))
-					m_LocalServerFocus = Mode;
+				// Single clean interactive mode card; clicking an already-selected card enters setup directly.
+				if(DoButton_Menu(&s_aModeButtons[Mode],
+								 "",
+								 Selected,
+								 &Card,
+								 Selected ? BUTTONSTYLE_ACCENT : BUTTONSTYLE_NORMAL))
+				{
+					if(Selected)
+						ConfirmMode();
+					else
+						m_LocalServerFocus = Mode;
+				}
 
-				// card visual on top
 				CUIRect Inner = Card;
-				DrawMenuInset(&Inner, CUI::CORNER_ALL);
-				float HoverMargin = L(7.0f - Hover * 1.5f);
-				Inner.Margin(HoverMargin, &Inner);
+				Inner.Margin(L(9.0f), &Inner);
+				Inner.VSplitLeft(L(4.0f), 0, &Inner);
 				CUIRect Top;
-				Inner.HSplitTop(L(22.0f), &Top, &Inner);
-				UI()->DoLabelScaled(&Top, Localize(s_aLocalGameModes[Mode].m_pName), 14.0f, -1);
-				Inner.HSplitTop(L(32.0f), &Top, &Inner);
+				Inner.HSplitTop(L(20.0f), &Top, &Inner);
+				TextRender()->TextColor(Selected ? 1.0f : 0.94f, Selected ? 1.0f : 0.96f, 1.0f, 1.0f);
+				UI()->DoLabelScaled(&Top, Localize(s_aLocalGameModes[Mode].m_pName), 13.5f, -1);
+				Inner.HSplitTop(L(3.0f), 0, &Inner);
+				Inner.HSplitTop(L(28.0f), &Top, &Inner);
+				const vec4 DescColor = ThemeTextMuted();
+				TextRender()->TextColor(DescColor.r, DescColor.g, DescColor.b, 1.0f);
 				UI()->DoLabelScaled(&Top, Localize(s_aLocalGameModes[Mode].m_pDescription), 9.0f, -1, (int)Top.w);
+				TextRender()->TextColor(1, 1, 1, 1);
 				if(!HasPreview)
 				{
 					Inner.HSplitTop(L(18.0f), &Top, &Inner);
@@ -4361,7 +4356,9 @@ void CMenus::RenderCreateRoom(CUIRect MainView)
 							   s_aLocalGameModes[Mode].m_pRecommendedPlayers,
 							   Localize(s_aLocalGameModes[Mode].m_pDuration),
 							   Localize(s_aLocalGameModes[Mode].m_pRecommendedDifficulty));
+					TextRender()->TextColor(ms_ColorAccentDim.r, ms_ColorAccentDim.g, ms_ColorAccentDim.b, 0.9f);
 					UI()->DoLabelScaled(&Top, aMeta, 8.5f, -1, (int)Top.w);
+					TextRender()->TextColor(1, 1, 1, 1);
 				}
 			}
 		}
@@ -4370,9 +4367,11 @@ void CMenus::RenderCreateRoom(CUIRect MainView)
 		s_ModeScrollRegion.AddRect(ScrollContent);
 		s_ModeScrollRegion.End();
 		DrawMenuInset(&Footer, CUI::CORNER_ALL);
-		Footer.Margin(L(9.0f), &Footer);
-		CUIRect FooterHint, FooterAction;
-		Footer.VSplitRight(L(132.0f), &FooterHint, &FooterAction);
+		Footer.Margin(L(8.0f), &Footer);
+		CUIRect FooterHint, FooterConfigure, FooterQuickStart;
+		Footer.VSplitRight(L(144.0f), &FooterHint, &FooterQuickStart);
+		FooterHint.VSplitRight(L(8.0f), &FooterHint, 0);
+		FooterHint.VSplitRight(L(122.0f), &FooterHint, &FooterConfigure);
 		char aSelection[96];
 		str_format(aSelection,
 				   sizeof(aSelection),
@@ -4380,10 +4379,33 @@ void CMenus::RenderCreateRoom(CUIRect MainView)
 				   Localize("Selected"),
 				   Localize(LocalGameMode(m_LocalServerFocus).m_pName));
 		UI()->DoLabelScaled(&FooterHint, aSelection, 11.0f, -1);
-		FooterAction.VMargin(L(4.0f), &FooterAction);
+		FooterConfigure.VMargin(L(2.0f), &FooterConfigure);
+		FooterQuickStart.VMargin(L(2.0f), &FooterQuickStart);
 		static int s_ContinueMode;
-		if(DoButton_Menu(&s_ContinueMode, Localize("Continue"), 0, &FooterAction, BUTTONSTYLE_ACCENT))
+		static int s_QuickStartMode;
+		if(DoButton_Menu(&s_ContinueMode, Localize("Configure"), 0, &FooterConfigure, BUTTONSTYLE_NORMAL))
 			ConfirmMode();
+		CClientAsyncStatus ModeSteamStatus;
+		Client()->SteamHostedGameStatus(&ModeSteamStatus);
+		const int ModePrimaryState = ModeSteamStatus.m_State == CLIENT_ASYNC_WORKING	 ? ROOM_PRIMARY_CREATING_STEAM
+									 : m_LocalServerState == LOCAL_SERVER_STARTING		 ? ROOM_PRIMARY_STARTING_LOCAL
+									 : m_LocalServerState == LOCAL_SERVER_STOPPING		 ? ROOM_PRIMARY_STOPPING_LOCAL
+									 : m_LocalServerState == LOCAL_SERVER_RUNNING		 ? ROOM_PRIMARY_RESTART_LOCAL
+									 : ModeSteamStatus.m_State == CLIENT_ASYNC_SUCCEEDED ? ROOM_PRIMARY_RESTART_STEAM
+																						 : ROOM_PRIMARY_CREATE;
+		const bool ModeRelayBlocked = !SteamAvailable && RoomVisibilityRequiresSteam(g_Config.m_ClRoomVisibility);
+		if(DoButton_Menu(&s_QuickStartMode,
+						 Localize(RoomPrimaryActionLabel(ModePrimaryState)),
+						 0,
+						 &FooterQuickStart,
+						 BUTTONSTYLE_ACCENT,
+						 0,
+						 !ModeRelayBlocked && RoomPrimaryActionEnabled(ModePrimaryState)))
+		{
+			ApplyLocalGameModeDefaults(m_LocalServerFocus);
+			m_CreateRoomPreviousSlots = g_Config.m_ClLocalServerMaxClients;
+			CreateConfiguredRoom();
+		}
 		if(HasPreview)
 		{
 			const int PreviewAllCount = (int)(sizeof(s_aAllLocalModes) / sizeof(s_aAllLocalModes[0]));
@@ -4924,11 +4946,276 @@ void CMenus::RenderCreateRoom(CUIRect MainView)
 
 static void LoadExpeditionSlotCard(IStorage *pStorage, int Slot, CExpeditionSlotCard *pCard);
 
+void CMenus::SyncLocalPartySkin()
+{
+	IPlatformServices *pPlatform = Kernel()->RequestInterface<IPlatformServices>();
+	if(!pPlatform)
+		return;
+	CPartySkinDesc LocalSkin;
+	InitDefaultPartySkin(&LocalSkin);
+	str_copy(LocalSkin.m_aBody, g_Config.m_PlayerBody, sizeof(LocalSkin.m_aBody));
+	str_copy(LocalSkin.m_aHead, g_Config.m_PlayerHead, sizeof(LocalSkin.m_aHead));
+	str_copy(LocalSkin.m_aTopper, g_Config.m_PlayerTopper, sizeof(LocalSkin.m_aTopper));
+	str_copy(LocalSkin.m_aEye, g_Config.m_PlayerEye, sizeof(LocalSkin.m_aEye));
+	str_copy(LocalSkin.m_aHand, g_Config.m_PlayerHand, sizeof(LocalSkin.m_aHand));
+	str_copy(LocalSkin.m_aFoot, g_Config.m_PlayerFoot, sizeof(LocalSkin.m_aFoot));
+	LocalSkin.m_ColorBody = g_Config.m_PlayerColorBody;
+	LocalSkin.m_ColorFeet = g_Config.m_PlayerColorFeet;
+	LocalSkin.m_ColorTopper = g_Config.m_PlayerColorTopper;
+	LocalSkin.m_ColorSkin = g_Config.m_PlayerColorSkin;
+
+	char aPacked[224];
+	if(!FormatPartySkinData(LocalSkin, aPacked, sizeof(aPacked)))
+		return;
+	const unsigned long long PartyID = pPlatform->PartyLobbyID();
+	if(str_comp(aPacked, m_aLastSyncedPartySkin) != 0 || PartyID != m_LastSyncedPartyLobbyID)
+	{
+		str_copy(m_aLastSyncedPartySkin, aPacked, sizeof(m_aLastSyncedPartySkin));
+		m_LastSyncedPartyLobbyID = PartyID;
+		pPlatform->SetPartyLocalSkin(aPacked);
+	}
+}
+
+void CMenus::RenderPartySkinPreview(const CPartySkinDesc &Skin, vec2 Pos, float Size)
+{
+	if(!m_pClient || !m_pClient->m_pSkins)
+		return;
+	CSkins *pSkins = m_pClient->m_pSkins;
+	auto FindOrDefault = [](int FoundIdx, int DefaultIdx)
+	{
+		return FoundIdx >= 0 ? FoundIdx : max(0, DefaultIdx);
+	};
+
+	const int TopperIdx = FindOrDefault(pSkins->FindTopper(Skin.m_aTopper), pSkins->FindTopper("default"));
+	const int EyeIdx = FindOrDefault(pSkins->FindEye(Skin.m_aEye), pSkins->FindEye("default"));
+	const int HeadIdx = FindOrDefault(pSkins->FindHead(Skin.m_aHead), pSkins->FindHead("default"));
+	const int BodyIdx = FindOrDefault(pSkins->FindBody(Skin.m_aBody), pSkins->FindBody("default"));
+	const int HandIdx = FindOrDefault(pSkins->FindHand(Skin.m_aHand), pSkins->FindHand("default"));
+	const int FootIdx = FindOrDefault(pSkins->FindFoot(Skin.m_aFoot), pSkins->FindFoot("default"));
+
+	CTeeRenderInfo Info;
+	Info.m_Body = 0;
+	Info.m_ColorBody = pSkins->GetColorV4(Skin.m_ColorBody);
+	Info.m_ColorFeet = pSkins->GetColorV4(Skin.m_ColorFeet);
+	Info.m_ColorTopper = pSkins->GetColorV4(Skin.m_ColorTopper);
+	Info.m_ColorSkin = pSkins->GetColorV4(Skin.m_ColorSkin);
+	Info.m_TopperTexture = pSkins->GetTopper(TopperIdx)->m_Texture;
+	Info.m_EyeTexture = pSkins->GetEye(EyeIdx)->m_Texture;
+	Info.m_HeadTexture = pSkins->GetHead(HeadIdx)->m_Texture;
+	Info.m_BodyTexture = pSkins->GetBody(BodyIdx)->m_Texture;
+	Info.m_HandTexture = pSkins->GetHand(HandIdx)->m_Texture;
+	Info.m_FootTexture = pSkins->GetFoot(FootIdx)->m_Texture;
+	Info.m_Size = UI()->Scale() * Size;
+	RenderTools()->RenderStaticPlayer(&Info, Pos);
+}
+
+void CMenus::RenderPartyChatBox(CUIRect View, bool InParty, bool PlatformOnline)
+{
+	IPlatformServices *pPlatform = Kernel()->RequestInterface<IPlatformServices>();
+	CUIRect InputRow, QuickRow, FeedBox;
+	View.HSplitBottom(24.0f, &View, &InputRow);
+	View.HSplitBottom(3.0f, &View, 0);
+	View.HSplitBottom(19.0f, &FeedBox, &QuickRow);
+	FeedBox.HSplitBottom(3.0f, &FeedBox, 0);
+
+	// Message history feed
+	DrawMenuInset(&FeedBox, CUI::CORNER_ALL);
+	CUIRect FeedInner = FeedBox;
+	FeedInner.Margin(5.0f, &FeedInner);
+	const int TotalMsgs = (pPlatform && InParty) ? pPlatform->PartyChatCount() : 0;
+	if(!PlatformOnline)
+	{
+		const vec4 Muted = ThemeTextMuted();
+		TextRender()->TextColor(Muted.r, Muted.g, Muted.b, 0.90f);
+		UI()->DoLabelScaled(
+			&FeedInner,
+			Localize("Launch via Steam to form a persistent party, preview teammate skins and chat."),
+			8.8f,
+			-1,
+			(int)FeedInner.w);
+		TextRender()->TextColor(1, 1, 1, 1);
+	}
+	else if(!InParty)
+	{
+		const vec4 Muted = ThemeTextMuted();
+		TextRender()->TextColor(Muted.r, Muted.g, Muted.b, 0.90f);
+		UI()->DoLabelScaled(
+			&FeedInner,
+			Localize("Create a Steam party or invite friends to sync squad skins and chat across rooms."),
+			8.8f,
+			-1,
+			(int)FeedInner.w);
+		TextRender()->TextColor(1, 1, 1, 1);
+	}
+	else if(TotalMsgs <= 0)
+	{
+		const vec4 Muted = ThemeTextMuted();
+		TextRender()->TextColor(Muted.r, Muted.g, Muted.b, 0.88f);
+		UI()->DoLabelScaled(
+			&FeedInner,
+			Localize("Squad channel ready — type a message or tap a tactical preset below."),
+			8.8f,
+			-1,
+			(int)FeedInner.w);
+		TextRender()->TextColor(1, 1, 1, 1);
+	}
+	else
+	{
+		const float LineH = 13.5f;
+		const int VisibleLines = max(1, (int)(FeedInner.h / LineH));
+		const int StartIdx = max(0, TotalMsgs - VisibleLines);
+		for(int i = StartIdx; i < TotalMsgs; i++)
+		{
+			CPlatformPartyChatEntry Entry;
+			if(!pPlatform->PartyChatEntry(i, &Entry))
+				continue;
+			m_PartyChatLastSeenSeq = max(m_PartyChatLastSeenSeq, Entry.m_Sequence);
+			CUIRect Row = {FeedInner.x, FeedInner.y + (i - StartIdx) * LineH, FeedInner.w, LineH};
+			char aLine[340];
+			if(Entry.m_System)
+			{
+				TextRender()->TextColor(ms_ColorAccentDim.r, ms_ColorAccentDim.g, ms_ColorAccentDim.b, 0.88f);
+				str_format(aLine, sizeof(aLine), "· %s", Entry.m_aText);
+			}
+			else
+			{
+				if(Entry.m_Local)
+					TextRender()->TextColor(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 0.98f);
+				else
+					TextRender()->TextColor(0.92f, 0.95f, 1.0f, 0.98f);
+				str_format(aLine,
+						   sizeof(aLine),
+						   "%s: %s",
+						   Entry.m_aSender[0] ? Entry.m_aSender : Localize("Teammate"),
+						   Entry.m_aText);
+			}
+			const float MsgFont = FitScaledLabelFontSize(TextRender(), aLine, 8.8f, Row.w, UI()->Scale());
+			UI()->DoLabelScaled(&Row, aLine, MsgFont, -1);
+		}
+		TextRender()->TextColor(1, 1, 1, 1);
+	}
+
+	// Quick tactical chat chips
+	static int s_aQuickBtns[4];
+	const char *apQuickLabels[4] = {"Ready!", "Expedition!", "Play rooms!", "Wait a sec"};
+	const float QuickGap = 4.0f;
+	const float QuickW = (QuickRow.w - QuickGap * 3.0f) / 4.0f;
+	for(int i = 0; i < 4; i++)
+	{
+		CUIRect Chip = {QuickRow.x + i * (QuickW + QuickGap), QuickRow.y, QuickW, QuickRow.h};
+		const char *pChipText = Localize(apQuickLabels[i]);
+		if(DoButton_Menu(&s_aQuickBtns[i], pChipText, 0, &Chip, BUTTONSTYLE_GHOST, 0, InParty && PlatformOnline))
+		{
+			if(pPlatform && InParty)
+				pPlatform->SendPartyChat(pChipText);
+		}
+	}
+
+	// Chat text input + Send button
+	CUIRect EditRect, SendBtn;
+	InputRow.VSplitRight(56.0f, &EditRect, &SendBtn);
+	EditRect.VSplitRight(5.0f, &EditRect, 0);
+
+	static CLineInput s_PartyChatInput;
+	static bool s_PartyChatInputBound = false;
+	if(!s_PartyChatInputBound)
+	{
+		s_PartyChatInput.SetBuffer(m_aPartyChatInput, sizeof(m_aPartyChatInput), sizeof(m_aPartyChatInput));
+		s_PartyChatInputBound = true;
+	}
+
+	static int s_ChatEditFocusID;
+	static int s_SendChatBtn;
+	ControllerRegisterFocus(&s_ChatEditFocusID, &EditRect, CONTROLLER_FOCUS_EDIT);
+	if(InParty && PlatformOnline && (UI()->ActiveItem() == &s_ChatEditFocusID || ControllerConsumeActivation(&s_ChatEditFocusID)))
+		UI()->SetActiveItem(&s_PartyChatInput);
+
+	const bool InputActive = InParty && PlatformOnline && UI()->LastActiveItem() == &s_PartyChatInput;
+	const float EditFocus = max(AnimHover(&s_ChatEditFocusID), InputActive ? 1.0f : 0.0f);
+	vec4 EditFill = vec4(0.035f, 0.045f, 0.062f, InParty ? 0.94f : 0.55f);
+	vec4 EditBorder = MixColor(vec4(0.22f, 0.28f, 0.36f, 0.72f), ms_ColorAccent, EditFocus);
+	DrawMenuBorder(&EditRect, EditFill, EditBorder, CUI::CORNER_ALL, ms_ControlRounding);
+
+	if(InParty && PlatformOnline)
+	{
+		s_PartyChatInput.SetScrollOffset(m_PartyChatInputOffset);
+		bool Changed = false;
+		TextRender()->TextColor(0.96f, 0.98f, 1.0f, 1.0f);
+		UI()->DoEditBox(&s_PartyChatInput, &EditRect, 9.5f, CUI::CORNER_ALL, &Changed);
+		TextRender()->TextColor(1, 1, 1, 1);
+		m_PartyChatInputOffset = s_PartyChatInput.GetScrollOffset();
+
+		if(!m_aPartyChatInput[0] && UI()->LastActiveItem() != &s_PartyChatInput)
+		{
+			CUIRect HintRect = EditRect;
+			HintRect.VMargin(6.0f, &HintRect);
+			HintRect.y += max(0.0f, (HintRect.h - 8.6f * UI()->Scale()) * 0.5f - 1.0f);
+			const vec4 Muted = ThemeTextMuted();
+			TextRender()->TextColor(Muted.r, Muted.g, Muted.b, 0.65f);
+			UI()->DoLabelScaled(&HintRect, Localize("Message squad (Enter)..."), 8.6f, -1);
+			TextRender()->TextColor(1, 1, 1, 1);
+		}
+	}
+	else
+	{
+		CUIRect DisabledHint = EditRect;
+		DisabledHint.VMargin(6.0f, &DisabledHint);
+		DisabledHint.y += max(0.0f, (DisabledHint.h - 8.5f * UI()->Scale()) * 0.5f - 1.0f);
+		const vec4 Muted = ThemeTextMuted();
+		TextRender()->TextColor(Muted.r, Muted.g, Muted.b, 0.50f);
+		UI()->DoLabelScaled(&DisabledHint, Localize("Join a Steam party to chat"), 8.5f, -1);
+		TextRender()->TextColor(1, 1, 1, 1);
+	}
+
+	const bool CanSend = InParty && PlatformOnline && m_aPartyChatInput[0] != 0;
+	const bool EnterSubmit = InputActive && m_EnterPressed;
+	const bool ClickSubmit =
+		DoButton_Menu(&s_SendChatBtn, Localize("Send"), 0, &SendBtn, BUTTONSTYLE_ACCENT, 0, CanSend) != 0;
+	if(EnterSubmit || ClickSubmit)
+	{
+		if(EnterSubmit)
+			m_EnterPressed = false;
+		if(CanSend && pPlatform && pPlatform->SendPartyChat(m_aPartyChatInput))
+		{
+			s_PartyChatInput.Clear();
+			m_aPartyChatInput[0] = 0;
+			m_PartyChatInputOffset = 0.0f;
+			if(EnterSubmit)
+				UI()->SetActiveItem(&s_PartyChatInput);
+		}
+	}
+}
+
 void CMenus::RenderFront(CUIRect MainView)
 {
 	s_ResetMenu = false;
-	CUIRect Canvas = MainView;
-	Canvas.Margin(16.0f, &Canvas);
+	IPlatformServices *pPlatform = Kernel()->RequestInterface<IPlatformServices>();
+	const bool PlatformOnline = pPlatform && pPlatform->Available();
+
+	CPlatformPartyState Party;
+	const bool InParty = PlatformOnline && pPlatform->PartyState(&Party);
+	CPlatformOperationStatus PartyOpStatus;
+	if(pPlatform)
+		pPlatform->PartyOperationStatus(&PartyOpStatus);
+	const int PartyMemberCount = InParty ? pPlatform->PartyMemberCount() : 0;
+
+	// Auto-select the first occupied expedition save slot once so the Play dock shows real progress immediately.
+	static bool s_InitSaveSlot = false;
+	if(!s_InitSaveSlot)
+	{
+		for(int i = 1; i <= EXPEDITION_SLOTS; i++)
+		{
+			CExpeditionSlotCard CheckCard;
+			LoadExpeditionSlotCard(Storage(), i, &CheckCard);
+			if(CheckCard.m_Occupied && !CheckCard.m_Corrupt)
+			{
+				m_HomeSelectedSaveSlot = i;
+				break;
+			}
+		}
+		s_InitSaveSlot = true;
+	}
+	m_HomeSelectedSaveSlot = clamp(m_HomeSelectedSaveSlot, 1, (int)EXPEDITION_SLOTS);
 
 	CMenuHomeState HomeState = {m_LocalServerState == LOCAL_SERVER_STARTING,
 								m_LocalServerState == LOCAL_SERVER_RUNNING,
@@ -4937,200 +5224,553 @@ void CMenus::RenderFront(CUIRect MainView)
 								g_Config.m_ClTutorialChapter};
 	const CMenuHomePrimary Primary = ResolveMenuHomePrimary(HomeState);
 	const bool ShowContinue = Primary.m_Action != MENU_HOME_EXPEDITION;
-	const bool Compact = Canvas.w < 700.0f;
 
-	CUIRect TopRail, Body, BottomRail;
-	Canvas.HSplitTop(52.0f, &TopRail, &Body);
-	Body.HSplitTop(14.0f, 0, &Body);
-	Body.HSplitBottom(48.0f, &Body, &BottomRail);
-	Body.HSplitBottom(14.0f, &Body, 0);
+	CUIRect TopStrip, StageArea, BottomDocks;
+	MainView.HSplitTop(28.0f, &TopStrip, &StageArea);
+	StageArea.HSplitBottom(min(168.0f, StageArea.h * 0.36f), &StageArea, &BottomDocks);
+	StageArea.HMargin(6.0f, &StageArea);
 
-	CUIRect Brand, Badges;
-	TopRail.VSplitLeft(min(220.0f, TopRail.w * 0.38f), &Brand, &Badges);
-	TextRender()->TextColor(0.92f, 0.94f, 0.96f, 1.0f);
-	UI()->DoLabelScaled(&Brand, "NINSLASH", 22.0f, -1);
-	TextRender()->TextColor(1, 1, 1, 1);
+	// 1. Subtle open-canvas top strip (no heavy enclosing frame)
+	{
+		CUIRect TitlePart, CustomizeShortcut;
+		TopStrip.VSplitRight(116.0f, &TitlePart, &CustomizeShortcut);
+		static int s_QuickCustomizeBtn;
+		if(DoButton_Menu(&s_QuickCustomizeBtn, Localize("Customize skin"), 0, &CustomizeShortcut, BUTTONSTYLE_GHOST))
+			g_Config.m_UiPage = PAGE_CUSTOMIZE;
 
-	IPlatformServices *pPlatform = Kernel()->RequestInterface<IPlatformServices>();
-	const bool PlatformOnline = pPlatform && pPlatform->Available();
-	const char *pServerStatus = m_LocalServerState == LOCAL_SERVER_RUNNING	  ? "Local game running"
-								: m_LocalServerState == LOCAL_SERVER_STARTING ? "Local game starting"
-								: m_LocalServerState == LOCAL_SERVER_FAILED	  ? "Local game needs attention"
-																			  : "Ready to play";
-	const vec4 ServerColor = m_LocalServerState == LOCAL_SERVER_FAILED
-								 ? ms_ColorDanger
-								 : (m_LocalServerState == LOCAL_SERVER_RUNNING ? ms_ColorAccentDim : vec4(.62f, .72f, .78f, 1.0f));
-	CUIRect NetworkBadge, ServerBadge;
-	if(Compact)
-		Badges.VSplitRight(min(120.0f, Badges.w), 0, &NetworkBadge);
+		if(m_LocalServerState == LOCAL_SERVER_RUNNING || m_LocalServerState == LOCAL_SERVER_STARTING ||
+		   m_LocalServerState == LOCAL_SERVER_FAILED)
+		{
+			CUIRect SrvBadge;
+			TitlePart.VSplitRight(8.0f, &TitlePart, 0);
+			TitlePart.VSplitRight(min(176.0f, TitlePart.w * 0.42f), &TitlePart, &SrvBadge);
+			const char *pServerStatus = m_LocalServerState == LOCAL_SERVER_RUNNING	  ? "Local game running"
+										: m_LocalServerState == LOCAL_SERVER_STARTING ? "Local game starting"
+																					  : "Local game needs attention";
+			const vec4 ServerColor = m_LocalServerState == LOCAL_SERVER_FAILED ? ms_ColorDanger : ms_ColorAccent;
+			DrawStatusBadge(SrvBadge, Localize(pServerStatus), ServerColor);
+		}
+
+		CUIRect TagRect = TitlePart;
+		TagRect.y += 5.0f;
+		TextRender()->TextColor(ms_ColorAccentDim.r, ms_ColorAccentDim.g, ms_ColorAccentDim.b, 0.85f);
+		char aStageCaption[192];
+		if(InParty)
+			str_format(aStageCaption,
+					   sizeof(aStageCaption),
+					   "%s  ·  %d/16 %s",
+					   Localize("SQUAD STAGING"),
+					   PartyMemberCount,
+					   Localize("Online"));
+		else
+			str_copy(aStageCaption, Localize("Tactical Co-op & Arena Action"), sizeof(aStageCaption));
+		UI()->DoLabelScaled(&TagRect, aStageCaption, 10.5f, -1);
+		TextRender()->TextColor(1, 1, 1, 1);
+	}
+
+	// 2. Center Open Squad Character Showcase Stage (Local player + up to 3 Steam Party teammates)
+	struct CSquadStageSlot
+	{
+		bool m_Occupied;
+		bool m_Local;
+		bool m_Owner;
+		bool m_Ready;
+		unsigned long long m_UserID;
+		char m_aName[128];
+		CPartySkinDesc m_Skin;
+	};
+	CSquadStageSlot aSlots[4];
+	for(int i = 0; i < 4; i++)
+	{
+		mem_zero(&aSlots[i], sizeof(aSlots[i]));
+		InitDefaultPartySkin(&aSlots[i].m_Skin);
+	}
+
+	// Slot 0: Always Local Player with live local skin config
+	aSlots[0].m_Occupied = true;
+	aSlots[0].m_Local = true;
+	aSlots[0].m_UserID = PlatformOnline ? pPlatform->LocalUserID() : 0;
+	str_copy(aSlots[0].m_aName,
+			 g_Config.m_PlayerName[0] ? g_Config.m_PlayerName : "Player",
+			 sizeof(aSlots[0].m_aName));
+	str_copy(aSlots[0].m_Skin.m_aBody, g_Config.m_PlayerBody, sizeof(aSlots[0].m_Skin.m_aBody));
+	str_copy(aSlots[0].m_Skin.m_aHead, g_Config.m_PlayerHead, sizeof(aSlots[0].m_Skin.m_aHead));
+	str_copy(aSlots[0].m_Skin.m_aTopper, g_Config.m_PlayerTopper, sizeof(aSlots[0].m_Skin.m_aTopper));
+	str_copy(aSlots[0].m_Skin.m_aEye, g_Config.m_PlayerEye, sizeof(aSlots[0].m_Skin.m_aEye));
+	str_copy(aSlots[0].m_Skin.m_aHand, g_Config.m_PlayerHand, sizeof(aSlots[0].m_Skin.m_aHand));
+	str_copy(aSlots[0].m_Skin.m_aFoot, g_Config.m_PlayerFoot, sizeof(aSlots[0].m_Skin.m_aFoot));
+	aSlots[0].m_Skin.m_ColorBody = g_Config.m_PlayerColorBody;
+	aSlots[0].m_Skin.m_ColorFeet = g_Config.m_PlayerColorFeet;
+	aSlots[0].m_Skin.m_ColorTopper = g_Config.m_PlayerColorTopper;
+	aSlots[0].m_Skin.m_ColorSkin = g_Config.m_PlayerColorSkin;
+
+	CPlatformUserInfo LocalPartyMember;
+	mem_zero(&LocalPartyMember, sizeof(LocalPartyMember));
+	bool AllPartyReady = InParty && Party.m_TargetType != PLATFORM_PARTY_TARGET_NONE;
+	int PartyReadyCount = 0;
+	int NextRemoteSlot = 1;
+	if(InParty)
+	{
+		for(int i = 0; i < PartyMemberCount; i++)
+		{
+			CPlatformUserInfo Member;
+			if(!pPlatform->PartyMemberInfo(i, &Member))
+				continue;
+			if(Member.m_PartyReady)
+				PartyReadyCount++;
+			AllPartyReady = AllPartyReady && Member.m_PartyReady;
+			if(Member.m_Local)
+			{
+				LocalPartyMember = Member;
+				aSlots[0].m_Owner = Member.m_LobbyOwner;
+				aSlots[0].m_Ready = Member.m_PartyReady;
+				if(Member.m_aName[0])
+					str_copy(aSlots[0].m_aName, Member.m_aName, sizeof(aSlots[0].m_aName));
+			}
+			else if(NextRemoteSlot < 4)
+			{
+				CSquadStageSlot &Remote = aSlots[NextRemoteSlot++];
+				Remote.m_Occupied = true;
+				Remote.m_Local = false;
+				Remote.m_Owner = Member.m_LobbyOwner;
+				Remote.m_Ready = Member.m_PartyReady;
+				Remote.m_UserID = Member.m_UserID;
+				str_copy(Remote.m_aName, Member.m_aName[0] ? Member.m_aName : "Teammate", sizeof(Remote.m_aName));
+				ParsePartySkinData(Member.m_aPartySkin, &Remote.m_Skin);
+			}
+		}
+	}
+
+	// Layout 4 squad pedestals horizontally in the open center stage
+	const float SlotGap = 16.0f;
+	const float SlotW = min(158.0f, (StageArea.w - SlotGap * 3.0f) / 4.0f);
+	const float TotalStageW = SlotW * 4.0f + SlotGap * 3.0f;
+	const float StageStartX = StageArea.x + (StageArea.w - TotalStageW) * 0.5f;
+	const float SlotH = min(226.0f, StageArea.h);
+	const float StageStartY = StageArea.y + (StageArea.h - SlotH) * 0.5f;
+	const float TimeNow = (float)time_get() / (float)time_freq();
+	static int s_aPedestalButtons[4];
+
+	for(int i = 0; i < 4; i++)
+	{
+		const CSquadStageSlot &Slot = aSlots[i];
+		CUIRect Card = {StageStartX + i * (SlotW + SlotGap), StageStartY, SlotW, SlotH};
+		const float Hover = AnimHover(&s_aPedestalButtons[i]);
+		const float CenterX = Card.x + Card.w * 0.5f;
+		const float FootY = Card.y + Card.h - 52.0f;
+
+		if(Slot.m_Occupied)
+		{
+			const vec4 RoleColor = Slot.m_Owner	  ? ms_ColorAccentWarm
+								   : Slot.m_Ready ? ms_ColorAccent
+								   : Slot.m_Local ? ms_ColorAccent
+												  : ms_ColorAccentDim;
+
+			// Glowing holographic floor pad under the character's feet
+			CUIRect PadOuter = {CenterX - SlotW * 0.38f, FootY + 12.0f, SlotW * 0.76f, 11.0f};
+			vec4 PadFill = vec4(RoleColor.r * 0.22f, RoleColor.g * 0.26f, RoleColor.b * 0.32f, 0.42f + 0.20f * Hover);
+			vec4 PadBorder = vec4(RoleColor.r, RoleColor.g, RoleColor.b, 0.55f + 0.30f * Hover);
+			DrawGlassSurface(&PadOuter, PadFill, PadBorder, 5.0f, 0.6f);
+
+			CUIRect PadCore = {CenterX - SlotW * 0.20f, FootY + 15.5f, SlotW * 0.40f, 3.0f};
+			RenderTools()->DrawUIRect(&PadCore, vec4(RoleColor.r, RoleColor.g, RoleColor.b, 0.85f), CUI::CORNER_ALL, 1.5f);
+
+			// Live animated Tee skin render
+			const float IdleBob = sinf(TimeNow * 2.2f + i * 1.35f) * 1.6f;
+			const float SkinSize = (i == 0) ? 62.0f : 56.0f;
+			RenderPartySkinPreview(Slot.m_Skin, vec2(CenterX, FootY - 12.0f + IdleBob), SkinSize);
+
+			// Floating nameplate below the pedestal
+			CUIRect Plate = {Card.x + 4.0f, Card.y + Card.h - 36.0f, Card.w - 8.0f, 34.0f};
+			vec4 PlateFill = vec4(0.032f, 0.042f, 0.060f, 0.78f + 0.14f * Hover);
+			vec4 PlateBorder = MixColor(vec4(0.28f, 0.38f, 0.50f, 0.36f), RoleColor, Hover * 0.65f + (Slot.m_Owner ? 0.25f : 0.0f));
+			DrawGlassSurface(&Plate, PlateFill, PlateBorder, 4.0f, 0.5f);
+
+			CUIRect NameRow, SubRow;
+			Plate.Margin(4.0f, &Plate);
+			Plate.HSplitTop(14.0f, &NameRow, &SubRow);
+			if(Slot.m_UserID != 0 && PlatformOnline)
+			{
+				CUIRect AvatarRect;
+				NameRow.VSplitLeft(14.0f, &AvatarRect, &NameRow);
+				NameRow.VSplitLeft(4.0f, 0, &NameRow);
+				DrawSteamAvatar(AvatarRect, Slot.m_UserID);
+			}
+
+			char aDisplayName[160];
+			str_format(aDisplayName, sizeof(aDisplayName), "%s%s", Slot.m_Owner ? "★ " : "", Slot.m_aName);
+			TextRender()->TextColor(0.96f, 0.98f, 1.0f, 1.0f);
+			UI()->DoLabelScaled(
+				&NameRow,
+				aDisplayName,
+				FitScaledLabelFontSize(TextRender(), aDisplayName, 9.6f, NameRow.w, UI()->Scale()),
+				Slot.m_UserID != 0 && PlatformOnline ? -1 : 0);
+
+			const char *pSubText = "";
+			if(InParty)
+			{
+				if(Party.m_TargetType != PLATFORM_PARTY_TARGET_NONE)
+					pSubText = Localize(Slot.m_Ready ? "Ready" : "Waiting");
+				else
+					pSubText = Localize(Slot.m_Owner ? "Party leader" : "Squad member");
+			}
+			else
+				pSubText = Localize(Hover > 0.15f ? "Click to customize" : "Local operative");
+
+			TextRender()->TextColor(RoleColor.r, RoleColor.g, RoleColor.b, 0.90f);
+			UI()->DoLabelScaled(
+				&SubRow,
+				pSubText,
+				FitScaledLabelFontSize(TextRender(), pSubText, 8.0f, SubRow.w, UI()->Scale()),
+				Slot.m_UserID != 0 && PlatformOnline ? -1 : 0);
+			TextRender()->TextColor(1, 1, 1, 1);
+
+			if(UI()->DoButtonLogic(&s_aPedestalButtons[i], Slot.m_aName, 0, &Card))
+			{
+				if(Slot.m_Local)
+					g_Config.m_UiPage = PAGE_CUSTOMIZE;
+				else if(PlatformOnline && Slot.m_UserID != 0)
+					pPlatform->OpenUserProfile(Slot.m_UserID);
+			}
+		}
+		else
+		{
+			// Empty invite / create-party pedestal
+			const bool PrimaryInviteSlot = (i == 1) || InParty;
+			const float BaseAlpha = (!PlatformOnline && i > 1) ? 0.22f : (PrimaryInviteSlot ? 0.56f : 0.34f);
+			const float SlotAlpha = clamp(BaseAlpha + Hover * 0.38f, 0.18f, 0.95f);
+
+			CUIRect PadOuter = {CenterX - SlotW * 0.32f, FootY + 13.0f, SlotW * 0.64f, 9.0f};
+			DrawGlassSurface(&PadOuter,
+							 vec4(0.04f, 0.06f, 0.09f, 0.26f * SlotAlpha),
+							 vec4(0.32f, 0.46f, 0.60f, 0.42f * SlotAlpha),
+							 4.0f,
+							 0.3f);
+
+			CUIRect PlusBadge = {CenterX - 19.0f, FootY - 34.0f, 38.0f, 38.0f};
+			DrawGlassSurface(&PlusBadge,
+							 MixColor(vec4(0.04f, 0.06f, 0.09f, 0.40f * SlotAlpha),
+									  vec4(0.08f, 0.20f, 0.30f, 0.80f),
+									  Hover),
+							 MixColor(vec4(0.34f, 0.48f, 0.62f, 0.45f * SlotAlpha), ms_ColorAccent, Hover),
+							 6.0f,
+							 Hover * 0.5f);
+			CUIRect PlusLabel = PlusBadge;
+			PlusLabel.y += 7.0f;
+			TextRender()->TextColor(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, SlotAlpha);
+			UI()->DoLabelScaled(&PlusLabel, "+", 17.0f, 0);
+
+			CUIRect InvitePlate = {Card.x + 8.0f, Card.y + Card.h - 32.0f, Card.w - 16.0f, 24.0f};
+			const char *pEmptyLabel = InParty						   ? Localize("Invite friend")
+									  : (PlatformOnline && i == 1)	   ? Localize("Create party")
+									  : PlatformOnline				   ? Localize("Invite friend")
+									  : (i == 1)					   ? Localize("Steam party")
+																	   : Localize("Squad slot");
+			TextRender()->TextColor(0.76f, 0.84f, 0.92f, SlotAlpha);
+			UI()->DoLabelScaled(
+				&InvitePlate,
+				pEmptyLabel,
+				FitScaledLabelFontSize(TextRender(), pEmptyLabel, 8.8f, InvitePlate.w, UI()->Scale()),
+				0);
+			TextRender()->TextColor(1, 1, 1, 1);
+
+			if((PlatformOnline || i == 1) && UI()->DoButtonLogic(&s_aPedestalButtons[i], pEmptyLabel, 0, &Card))
+			{
+				if(!PlatformOnline)
+				{
+					PopupMessage(Localize("Steam party"),
+								 Localize("Launch Ninslash from the Steam client to create a party, preview teammate skins and use squad chat."),
+								 Localize("OK"));
+				}
+				else if(!InParty && i == 1)
+					pPlatform->CreateParty();
+				else
+					pPlatform->OpenPartyInviteDialog();
+			}
+		}
+	}
+
+	if(InParty && PartyMemberCount > 4)
+	{
+		CUIRect ExtraBadge = {StageStartX + TotalStageW - 118.0f, StageStartY, 118.0f, 20.0f};
+		char aExtra[64];
+		str_format(aExtra, sizeof(aExtra), "+%d %s", PartyMemberCount - 4, Localize("in squad"));
+		DrawStatusBadge(ExtraBadge, aExtra, ms_ColorAccent);
+	}
+
+	// 3. Bottom Dual Tactical Docks (Left: Play & Expedition Launch | Right: Steam Squad & Party Chat)
+	const bool NarrowDocks = BottomDocks.w < 780.0f;
+	CUIRect LeftDock, RightDock;
+	if(NarrowDocks)
+	{
+		const float HalfW = (BottomDocks.w - 10.0f) * 0.5f;
+		BottomDocks.VSplitLeft(HalfW, &LeftDock, &RightDock);
+		RightDock.VSplitLeft(10.0f, 0, &RightDock);
+	}
 	else
 	{
-		Badges.VSplitRight(min(160.0f, Badges.w * 0.48f), &Badges, &NetworkBadge);
-		Badges.VSplitRight(8.0f, &Badges, 0);
-		Badges.VSplitRight(min(180.0f, Badges.w), 0, &ServerBadge);
+		BottomDocks.VSplitLeft(min(390.0f, BottomDocks.w * 0.42f), &LeftDock, &RightDock);
+		RightDock.VSplitRight(min(408.0f, RightDock.w), 0, &RightDock);
 	}
-	DrawStatusBadge(NetworkBadge, Localize(PlatformOnline ? "Online" : "Offline"), ms_ColorAccentDim);
-	if(!Compact)
-		DrawStatusBadge(ServerBadge, Localize(pServerStatus), ServerColor);
 
-	if(ShowContinue)
+	// --- Bottom-Left Dock: Play & Expedition Launch ---
 	{
-		CUIRect ContinueBar;
-		Body.HSplitTop(46.0f, &ContinueBar, &Body);
-		Body.HSplitTop(10.0f, 0, &Body);
-		static int s_Continue;
-		char aContinue[192];
-		if(Primary.m_Chapter)
-			str_format(aContinue, sizeof(aContinue), Localize(Primary.m_pDescription), Primary.m_Chapter);
-		else
-			str_copy(aContinue, Localize(Primary.m_pTitle), sizeof(aContinue));
-		if(DoButton_Menu(&s_Continue, aContinue, 0, &ContinueBar, BUTTONSTYLE_ACCENT))
+		DrawMenuPanel(&LeftDock, CUI::CORNER_ALL);
+		CUIRect Inner = LeftDock;
+		Inner.Margin(10.0f, &Inner);
+
+		CUIRect SlotRow, MetaRow, PrimaryBtn, QuickModesRow;
+		Inner.HSplitTop(22.0f, &SlotRow, &Inner);
+		Inner.HSplitTop(4.0f, 0, &Inner);
+		Inner.HSplitTop(18.0f, &MetaRow, &Inner);
+		Inner.HSplitTop(5.0f, 0, &Inner);
+		Inner.HSplitBottom(30.0f, &PrimaryBtn, &QuickModesRow);
+		PrimaryBtn.HSplitBottom(6.0f, &PrimaryBtn, 0);
+
+		// Expedition save slot selector pills (Save 1 / 2 / 3)
+		CUIRect DeployTitle;
+		const float PillW = 54.0f;
+		const float PillsTotalW = PillW * EXPEDITION_SLOTS + 4.0f * (EXPEDITION_SLOTS - 1);
+		SlotRow.VSplitRight(min(PillsTotalW, SlotRow.w * 0.62f), &DeployTitle, &SlotRow);
+		TextRender()->TextColor(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 1.0f);
+		UI()->DoLabelScaled(&DeployTitle, Localize("DEPLOY"), 10.5f, -1);
+		TextRender()->TextColor(1, 1, 1, 1);
+
+		static int s_aHomeSavePills[EXPEDITION_SLOTS];
+		CExpeditionSlotCard SelectedCard;
+		LoadExpeditionSlotCard(Storage(), m_HomeSelectedSaveSlot, &SelectedCard);
+		const float ActualPillW = (SlotRow.w - 4.0f * (EXPEDITION_SLOTS - 1)) / (float)EXPEDITION_SLOTS;
+		for(int i = 0; i < EXPEDITION_SLOTS; i++)
 		{
-			if(Primary.m_Action == MENU_HOME_JOIN_LOCAL)
-				JoinLocalServer();
-			else if(Primary.m_Action == MENU_HOME_SHOW_LOCAL)
+			CExpeditionSlotCard CardInfo;
+			LoadExpeditionSlotCard(Storage(), i + 1, &CardInfo);
+			CUIRect Pill = {SlotRow.x + i * (ActualPillW + 4.0f), SlotRow.y, ActualPillW, SlotRow.h};
+			char aPill[32];
+			if(CardInfo.m_Occupied && !CardInfo.m_Corrupt)
+				str_format(aPill, sizeof(aPill), "%s%d·F%d", Localize("S"), i + 1, CardInfo.m_Floor);
+			else
+				str_format(aPill, sizeof(aPill), "%s %d", Localize("Save"), i + 1);
+			const bool ActiveSlot = (m_HomeSelectedSaveSlot == i + 1);
+			if(DoButton_Menu(&s_aHomeSavePills[i],
+							 aPill,
+							 ActiveSlot ? 1 : 0,
+							 &Pill,
+							 ActiveSlot ? BUTTONSTYLE_ACCENT : BUTTONSTYLE_GHOST))
 			{
-				if(IsConnectedToLocalServer())
-					SetActive(false);
-				else if(LocalGameModeIsExpedition(g_Config.m_ClLocalServerMode))
-					OpenExpedition(g_Config.m_ClExpeditionSlot);
-				else
+				m_HomeSelectedSaveSlot = i + 1;
+				SelectedCard = CardInfo;
+			}
+		}
+
+		// Context summary line
+		char aMetaLine[192];
+		if(ShowContinue)
+		{
+			if(Primary.m_Chapter)
+				str_format(aMetaLine, sizeof(aMetaLine), Localize(Primary.m_pDescription), Primary.m_Chapter);
+			else
+				str_copy(aMetaLine, Localize(Primary.m_pDescription), sizeof(aMetaLine));
+		}
+		else if(InParty && Party.m_TargetType != PLATFORM_PARTY_TARGET_NONE)
+		{
+			const char *pTargetDesc = Party.m_TargetType == PLATFORM_PARTY_TARGET_GAME_LOBBY
+										  ? Localize("Steam room selected")
+										  : Party.m_aTargetAddress;
+			str_format(aMetaLine,
+					   sizeof(aMetaLine),
+					   "%s · %d/%d %s",
+					   pTargetDesc,
+					   PartyReadyCount,
+					   PartyMemberCount,
+					   Localize("Ready"));
+		}
+		else if(SelectedCard.m_Corrupt)
+			str_format(aMetaLine, sizeof(aMetaLine), "%s %d · %s", Localize("Save"), m_HomeSelectedSaveSlot, Localize("Save unreadable"));
+		else if(SelectedCard.m_Occupied)
+			str_format(aMetaLine,
+					   sizeof(aMetaLine),
+					   "%s %d · %s",
+					   Localize("Save"),
+					   m_HomeSelectedSaveSlot,
+					   SelectedCard.m_aPlayerLine[0] ? SelectedCard.m_aPlayerLine : Localize("Ready to continue"));
+		else
+			str_format(aMetaLine, sizeof(aMetaLine), "%s %d · %s", Localize("Save"), m_HomeSelectedSaveSlot, Localize("Starts on floor 1"));
+
+		const vec4 Muted = ThemeTextMuted();
+		TextRender()->TextColor(Muted.r, Muted.g, Muted.b, 0.95f);
+		UI()->DoLabelScaled(&MetaRow, aMetaLine, FitScaledLabelFontSize(TextRender(), aMetaLine, 9.2f, MetaRow.w, UI()->Scale()), -1);
+		TextRender()->TextColor(1, 1, 1, 1);
+
+		// Primary Hero CTA button
+		static int s_HomePrimaryCTA;
+		static bool s_HomeConfirmForce = false;
+		ControllerSetPreferredFocus(&s_HomePrimaryCTA);
+		if(ShowContinue)
+		{
+			s_HomeConfirmForce = false;
+			if(DoButton_Menu(&s_HomePrimaryCTA, Localize(Primary.m_pTitle), 1, &PrimaryBtn, BUTTONSTYLE_ACCENT))
+			{
+				if(Primary.m_Action == MENU_HOME_JOIN_LOCAL)
+					JoinLocalServer();
+				else if(Primary.m_Action == MENU_HOME_SHOW_LOCAL)
 				{
-					m_PlayTab = 1;
-					g_Config.m_UiPage = PAGE_LOCAL_SERVER;
+					if(IsConnectedToLocalServer())
+						SetActive(false);
+					else if(LocalGameModeIsExpedition(g_Config.m_ClLocalServerMode))
+						OpenExpedition(g_Config.m_ClExpeditionSlot);
+					else
+					{
+						m_PlayTab = 1;
+						g_Config.m_UiPage = PAGE_LOCAL_SERVER;
+					}
+				}
+				else
+					StartTutorial(Primary.m_Chapter, true);
+			}
+		}
+		else if(InParty && Party.m_TargetType != PLATFORM_PARTY_TARGET_NONE)
+		{
+			if(Party.m_LocalOwner)
+			{
+				const char *pLaunchText =
+					AllPartyReady ? "Start party" : (s_HomeConfirmForce ? "Confirm force start" : "Force start");
+				if(DoButton_Menu(&s_HomePrimaryCTA,
+								 Localize(pLaunchText),
+								 0,
+								 &PrimaryBtn,
+								 AllPartyReady ? BUTTONSTYLE_ACCENT : BUTTONSTYLE_DANGER))
+				{
+					if(AllPartyReady || s_HomeConfirmForce)
+					{
+						pPlatform->LaunchParty(!AllPartyReady);
+						s_HomeConfirmForce = false;
+					}
+					else
+						s_HomeConfirmForce = true;
 				}
 			}
 			else
-				StartTutorial(Primary.m_Chapter, true);
+			{
+				s_HomeConfirmForce = false;
+				if(DoButton_Menu(&s_HomePrimaryCTA,
+								 Localize(LocalPartyMember.m_PartyReady ? "Not ready" : "Ready"),
+								 LocalPartyMember.m_PartyReady,
+								 &PrimaryBtn,
+								 LocalPartyMember.m_PartyReady ? BUTTONSTYLE_ACCENT : BUTTONSTYLE_NORMAL))
+					pPlatform->SetPartyReady(!LocalPartyMember.m_PartyReady);
+			}
+		}
+		else
+		{
+			s_HomeConfirmForce = false;
+			char aStartLabel[128];
+			if(SelectedCard.m_Occupied && !SelectedCard.m_Corrupt)
+				str_format(aStartLabel, sizeof(aStartLabel), Localize("Continue floor %d"), SelectedCard.m_Floor);
+			else
+				str_copy(aStartLabel, Localize("Expedition Invasion"), sizeof(aStartLabel));
+			DrawPlayArtwork(PrimaryBtn, 0, ms_ColorAccent);
+			if(DoButton_Menu(&s_HomePrimaryCTA, aStartLabel, 0, &PrimaryBtn, BUTTONSTYLE_ACCENT))
+				OpenExpedition(m_HomeSelectedSaveSlot);
+		}
+
+		// 3 compact quick-mode buttons
+		static int s_aQuickModeBtns[3];
+		const char *apModeTitles[3] = {"Expedition", "Play rooms", "Quick match"};
+		const float ModeGap = 6.0f;
+		const float ModeW = (QuickModesRow.w - ModeGap * 2.0f) / 3.0f;
+		for(int i = 0; i < 3; i++)
+		{
+			CUIRect Btn = {QuickModesRow.x + i * (ModeW + ModeGap), QuickModesRow.y, ModeW, QuickModesRow.h};
+			if(DoButton_Menu(&s_aQuickModeBtns[i], Localize(apModeTitles[i]), 0, &Btn, BUTTONSTYLE_NORMAL))
+			{
+				if(i == 0)
+					OpenExpedition(0);
+				else if(i == 1)
+				{
+					m_PlayTab = 0;
+					ServerBrowser()->Refresh(IServerBrowser::TYPE_INTERNET);
+					if(PlatformOnline)
+						pPlatform->RefreshLobbyList();
+					g_Config.m_UiPage = PAGE_INTERNET;
+				}
+				else
+					StartQuickMatch();
+			}
 		}
 	}
 
-	CUIRect Actions, Saves;
-	if(Compact)
+	// --- Bottom-Right Dock: Steam Party Controls & Squad Chat ---
 	{
-		const float SaveH = min(150.0f, Body.h * 0.38f);
-		Saves.x = Body.x;
-		Saves.y = Body.y + Body.h - SaveH;
-		Saves.w = Body.w;
-		Saves.h = SaveH;
-		Actions.x = Body.x;
-		Actions.y = Body.y;
-		Actions.w = Body.w;
-		Actions.h = Body.h - SaveH - 8.0f;
-	}
-	else
-	{
-		const float SaveW = min(320.0f, Body.w * 0.36f);
-		Saves.x = Body.x + Body.w - SaveW;
-		Saves.y = Body.y;
-		Saves.w = SaveW;
-		Saves.h = Body.h;
-		Actions.x = Body.x;
-		Actions.y = Body.y;
-		Actions.w = Body.w - SaveW - 12.0f;
-		Actions.h = Body.h;
-	}
+		DrawMenuPanel(&RightDock, CUI::CORNER_ALL);
+		CUIRect Inner = RightDock;
+		Inner.Margin(10.0f, &Inner);
 
-	static int s_aActions[4];
-	const char *apTitles[4] = {"Play rooms", "Expedition Invasion", "Quick match", "Training"};
-	const char *apHints[4] = {"Other modes and public rooms",
-							  "Pick a save, invite friends, then start.",
-							  "Short bot matches before online combat.",
-							  "Six guided chapters, always replayable."};
-	const int NumActions = 4;
-	const float ActionGap = 10.0f;
-	const float ActionH = (Actions.h - ActionGap * (NumActions - 1)) / NumActions;
-	for(int i = 0; i < NumActions; i++)
-	{
-		CUIRect Row = {Actions.x, Actions.y + i * (ActionH + ActionGap), Actions.w, ActionH};
-		if(i == 0)
-			ControllerSetPreferredFocus(&s_aActions[0]);
-		if(DoButton_Menu(&s_aActions[i],
-						 Localize(apTitles[i]),
-						 0,
-						 &Row,
-						 i == 0 ? BUTTONSTYLE_ACCENT : BUTTONSTYLE_NORMAL,
-						 Localize(apHints[i])))
+		CUIRect PartyHeader, ChatBody;
+		Inner.HSplitTop(22.0f, &PartyHeader, &ChatBody);
+		ChatBody.HSplitTop(4.0f, 0, &ChatBody);
+
+		static int s_DockCreateBtn, s_DockInviteBtn, s_DockFriendsBtn, s_DockLeaveBtn;
+		if(InParty)
 		{
-			if(i == 0)
+			CUIRect LeaveBtn, FriendsBtn, InviteBtn;
+			PartyHeader.VSplitRight(50.0f, &PartyHeader, &LeaveBtn);
+			PartyHeader.VSplitRight(4.0f, &PartyHeader, 0);
+			PartyHeader.VSplitRight(52.0f, &PartyHeader, &FriendsBtn);
+			PartyHeader.VSplitRight(4.0f, &PartyHeader, 0);
+			PartyHeader.VSplitRight(58.0f, &PartyHeader, &InviteBtn);
+			PartyHeader.VSplitRight(6.0f, &PartyHeader, 0);
+
+			if(DoButton_Menu(&s_DockInviteBtn, Localize("Invite"), 0, &InviteBtn, BUTTONSTYLE_ACCENT))
+				pPlatform->OpenPartyInviteDialog();
+			if(DoButton_Menu(&s_DockFriendsBtn, Localize("Friends"), 0, &FriendsBtn, BUTTONSTYLE_NORMAL))
 			{
-				m_PlayTab = 0;
-				ServerBrowser()->Refresh(IServerBrowser::TYPE_INTERNET);
+				m_PlayTab = 2;
 				g_Config.m_UiPage = PAGE_INTERNET;
 			}
-			else if(i == 1)
-				OpenExpedition(0);
-			else if(i == 2)
-				StartQuickMatch();
-			else
-				OpenTutorialChapterSelect();
-		}
-	}
+			if(DoButton_Menu(&s_DockLeaveBtn, Localize("Leave"), 0, &LeaveBtn, BUTTONSTYLE_DANGER))
+				pPlatform->LeaveParty();
 
-	CUIRect SaveHeader;
-	Saves.HSplitTop(24.0f, &SaveHeader, &Saves);
-	Saves.HSplitTop(8.0f, 0, &Saves);
-	const vec4 SaveMuted = ThemeTextMuted();
-	TextRender()->TextColor(SaveMuted.r, SaveMuted.g, SaveMuted.b, 1.0f);
-	UI()->DoLabelScaled(&SaveHeader, Localize("Your expeditions"), 13.0f, -1);
-	TextRender()->TextColor(1, 1, 1, 1);
-	static int s_aSlotPreview[EXPEDITION_SLOTS];
-	const float SlotGap = 8.0f;
-	const float SlotH = (Saves.h - SlotGap * (EXPEDITION_SLOTS - 1)) / EXPEDITION_SLOTS;
-	for(int i = 0; i < EXPEDITION_SLOTS; i++)
-	{
-		CUIRect Slot = {Saves.x, Saves.y + i * (SlotH + SlotGap), Saves.w, SlotH};
-		CExpeditionSlotCard View;
-		LoadExpeditionSlotCard(Storage(), i + 1, &View);
-		char aTitle[32];
-		char aHint[64];
-		str_format(aTitle, sizeof(aTitle), Localize("Save %d"), i + 1);
-		if(View.m_Corrupt)
-			str_copy(aHint, Localize("Save unreadable"), sizeof(aHint));
-		else if(View.m_Occupied)
-			str_format(aHint, sizeof(aHint), Localize("Floor %d"), View.m_Floor);
-		else
-			str_copy(aHint, Localize("Empty save"), sizeof(aHint));
-		if(Slot.h >= 52.0f)
+			char aPartyTitle[96];
+			str_format(aPartyTitle, sizeof(aPartyTitle), "%s (%d/16)", Localize("Steam party"), PartyMemberCount);
+			TextRender()->TextColor(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 1.0f);
+			UI()->DoLabelScaled(
+				&PartyHeader,
+				aPartyTitle,
+				FitScaledLabelFontSize(TextRender(), aPartyTitle, 10.2f, PartyHeader.w, UI()->Scale()),
+				-1);
+			TextRender()->TextColor(1, 1, 1, 1);
+		}
+		else if(PlatformOnline)
 		{
-			if(DoButton_Menu(&s_aSlotPreview[i], aTitle, 0, &Slot, BUTTONSTYLE_NORMAL, aHint))
-				OpenExpedition(i + 1);
+			CUIRect InviteBtn, CreateBtn;
+			PartyHeader.VSplitRight(74.0f, &PartyHeader, &InviteBtn);
+			PartyHeader.VSplitRight(4.0f, &PartyHeader, 0);
+			PartyHeader.VSplitRight(78.0f, &PartyHeader, &CreateBtn);
+			PartyHeader.VSplitRight(6.0f, &PartyHeader, 0);
+
+			const bool Creating = PartyOpStatus.m_State == CLIENT_ASYNC_WORKING;
+			if(DoButton_Menu(&s_DockCreateBtn, Localize("Create party"), 0, &CreateBtn, BUTTONSTYLE_ACCENT, 0, !Creating))
+				pPlatform->CreateParty();
+			if(DoButton_Menu(&s_DockInviteBtn, Localize("Invite"), 0, &InviteBtn, BUTTONSTYLE_NORMAL, 0, !Creating))
+				pPlatform->OpenPartyInviteDialog();
+
+			const char *pTitle = Creating ? Localize("Creating party...") : Localize("Steam squad");
+			TextRender()->TextColor(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 1.0f);
+			UI()->DoLabelScaled(
+				&PartyHeader, pTitle, FitScaledLabelFontSize(TextRender(), pTitle, 10.2f, PartyHeader.w, UI()->Scale()), -1);
+			TextRender()->TextColor(1, 1, 1, 1);
 		}
 		else
 		{
-			char aLabel[96];
-			if(View.m_Corrupt)
-				str_copy(aLabel, aTitle, sizeof(aLabel));
-			else if(View.m_Occupied)
-				str_format(aLabel, sizeof(aLabel), Localize("Slot %d · Floor %d"), i + 1, View.m_Floor);
-			else
-				str_format(aLabel, sizeof(aLabel), Localize("Slot %d · Empty"), i + 1);
-			if(DoButton_Menu(&s_aSlotPreview[i], aLabel, 0, &Slot))
-				OpenExpedition(i + 1);
+			CUIRect OfflinePill;
+			PartyHeader.VSplitRight(92.0f, &PartyHeader, &OfflinePill);
+			DrawStatusBadge(OfflinePill, Localize("Offline"), ms_ColorAccentDim);
+			TextRender()->TextColor(ms_ColorAccent.r, ms_ColorAccent.g, ms_ColorAccent.b, 1.0f);
+			UI()->DoLabelScaled(&PartyHeader, Localize("Steam squad"), 10.2f, -1);
+			TextRender()->TextColor(1, 1, 1, 1);
 		}
-	}
 
-	static int s_aUtilityButtons[6];
-	const char *apUtilityLabels[6] = {"Customize", "Research", "Workshop", "Demos", "Settings", "Quit"};
-	const int aUtilityPages[6] = {PAGE_CUSTOMIZE, PAGE_RESEARCH, PAGE_MODS, PAGE_DEMOS, PAGE_SETTINGS, -1};
-	const float UtilityGap = 8.0f;
-	const float UtilityW = (BottomRail.w - UtilityGap * 5.0f) / 6.0f;
-	for(int i = 0; i < 6; i++)
-	{
-		CUIRect Utility = {BottomRail.x + i * (UtilityW + UtilityGap), BottomRail.y, UtilityW, BottomRail.h};
-		if(DoButton_Menu(&s_aUtilityButtons[i],
-						 Localize(apUtilityLabels[i]),
-						 0,
-						 &Utility,
-						 i == 4 ? BUTTONSTYLE_DANGER : BUTTONSTYLE_GHOST))
-		{
-			if(aUtilityPages[i] == PAGE_RESEARCH)
-				OpenResearchPage();
-			else if(aUtilityPages[i] >= 0)
-				g_Config.m_UiPage = aUtilityPages[i];
-			else
-				m_Popup = POPUP_QUIT;
-		}
+		RenderPartyChatBox(ChatBody, InParty, PlatformOnline);
 	}
 }
 
@@ -5292,58 +5932,57 @@ void CMenus::RenderExpeditionInvite(CUIRect MainView)
 
 void CMenus::RenderExpedition(CUIRect MainView)
 {
-	DrawMenuPanel(&MainView, CUI::CORNER_ALL);
 	MainView.Margin(16.0f, &MainView);
-	CUIRect Header, Body, Back;
+	CUIRect Header, Body;
 	MainView.HSplitTop(48.0f, &Header, &Body);
 	Body.HSplitTop(12.0f, 0, &Body);
-	Header.VSplitRight(130.0f, &Header, &Back);
-	UI()->DoLabelScaled(&Header,
-						Localize(m_ExpeditionStep == EXPEDITION_UI_LOBBY ? "Invite, then start" : "Expedition Invasion"),
-						22.0f,
-						-1);
-	DrawAccentUnderline(&Header);
-	static int s_Back;
-	if(DoButton_Menu(&s_Back, Localize(m_ExpeditionStep == EXPEDITION_UI_LOBBY ? "Back to saves" : "Back"), 0, &Back) ||
-	   (m_EscapePressed && m_ExpeditionStep == EXPEDITION_UI_LOBBY))
+	if(m_ExpeditionStep == EXPEDITION_UI_LOBBY)
 	{
-		if(m_ExpeditionStep == EXPEDITION_UI_LOBBY)
+		CUIRect Back;
+		Header.VSplitRight(136.0f, &Header, &Back);
+		static int s_Back;
+		if(DoButton_Menu(&s_Back, Localize("Back to saves"), 0, &Back) || m_EscapePressed)
 		{
 			m_ExpeditionStep = EXPEDITION_UI_SLOTS;
 			m_ExpeditionDeleteArmed = 0;
 			m_EscapePressed = false;
 		}
-		else
-			g_Config.m_UiPage = PAGE_FRONT;
 	}
+	UI()->DoLabelScaled(&Header,
+						Localize(m_ExpeditionStep == EXPEDITION_UI_LOBBY ? "Invite, then start" : "Expedition Invasion"),
+						22.0f,
+						-1);
+	DrawAccentUnderline(&Header);
 
 	if(m_ExpeditionStep == EXPEDITION_UI_SLOTS)
 	{
 		CUIRect Hint;
 		Body.HSplitTop(22.0f, &Hint, &Body);
-		Body.HSplitTop(8.0f, 0, &Body);
-		TextRender()->TextColor(.76f, .84f, .88f, 1.0f);
-		UI()->DoLabelScaled(&Hint, Localize("Choose a save"), 12.0f, -1);
+		Body.HSplitTop(10.0f, 0, &Body);
+		TextRender()->TextColor(ms_ColorAccentDim.r, ms_ColorAccentDim.g, ms_ColorAccentDim.b, 1.0f);
+		UI()->DoLabelScaled(&Hint, Localize("Choose a save slot to launch solo or co-op Expedition Invasion."), 11.5f, -1);
 		TextRender()->TextColor(1, 1, 1, 1);
 
 		static int s_aSlotButtons[EXPEDITION_SLOTS];
 		static int s_aDeleteButtons[EXPEDITION_SLOTS];
-		const float Gap = 12.0f;
-		if(Body.w >= 640.0f)
+		const float Gap = 14.0f;
+		if(Body.w >= 620.0f)
 		{
 			const float CardW = (Body.w - Gap * (EXPEDITION_SLOTS - 1)) / EXPEDITION_SLOTS;
+			const float CardH = min(Body.h, 228.0f);
+			const float StartY = Body.y + max(0.0f, (Body.h - CardH) * 0.28f);
 			for(int i = 0; i < EXPEDITION_SLOTS; i++)
 			{
 				CExpeditionSlotCard View;
 				LoadExpeditionSlotCard(Storage(), i + 1, &View);
-				CUIRect Card = {Body.x + i * (CardW + Gap), Body.y, CardW, Body.h};
+				CUIRect Card = {Body.x + i * (CardW + Gap), StartY, CardW, CardH};
 				if(RenderExpeditionSlotCard(Card, View, &s_aSlotButtons[i], &s_aDeleteButtons[i]))
 					OpenExpedition(i + 1);
 			}
 		}
 		else
 		{
-			const float CardH = (Body.h - Gap * (EXPEDITION_SLOTS - 1)) / EXPEDITION_SLOTS;
+			const float CardH = min(132.0f, (Body.h - Gap * (EXPEDITION_SLOTS - 1)) / EXPEDITION_SLOTS);
 			for(int i = 0; i < EXPEDITION_SLOTS; i++)
 			{
 				CExpeditionSlotCard View;
@@ -6151,12 +6790,14 @@ void CMenus::RenderPartyPanel(CUIRect *pMainView)
 	}
 
 	const bool Expanded = m_PartyExpanded;
+	const bool ChatOpen = InParty && m_PartyChatSubpageOpen;
+	const float PanelH = !InParty ? 34.0f : (Expanded ? (ChatOpen ? 196.0f : 96.0f) : (ChatOpen ? 142.0f : 34.0f));
 	CUIRect Panel;
-	pMainView->HSplitTop(InParty && Expanded ? 92.0f : 34.0f, &Panel, pMainView);
+	pMainView->HSplitTop(PanelH, &Panel, pMainView);
 	pMainView->HSplitTop(6.0f, 0, pMainView);
 	DrawMenuInset(&Panel, CUI::CORNER_ALL);
 	Panel.Margin(7.0f, &Panel);
-	static int s_CreateParty, s_LeaveParty, s_Ready, s_Launch, s_ExpandParty;
+	static int s_CreateParty, s_LeaveParty, s_Ready, s_Launch, s_ExpandParty, s_ChatToggle, s_SubInvite;
 	static bool s_ConfirmForce = false;
 	if(!InParty)
 	{
@@ -6179,6 +6820,7 @@ void CMenus::RenderPartyPanel(CUIRect *pMainView)
 		   DoButton_Menu(&s_CreateParty, Localize("Create party"), 0, &Button, BUTTONSTYLE_ACCENT))
 			pPlatform->CreateParty();
 		m_PartyExpanded = false;
+		m_PartyChatSubpageOpen = false;
 		s_ConfirmForce = false;
 		return;
 	}
@@ -6195,18 +6837,37 @@ void CMenus::RenderPartyPanel(CUIRect *pMainView)
 			   ReadyCount,
 			   Localize("Ready"),
 			   pTarget);
-	CUIRect Header, Members, Actions, Expand;
-	if(Expanded)
-	{
+	CUIRect Header, SubChatArea, Members, Actions, Expand, ChatBtn, InviteBtn;
+	if(Expanded || ChatOpen)
 		Panel.HSplitTop(20.0f, &Header, &Panel);
-		Panel.HSplitBottom(25.0f, &Members, &Actions);
-	}
 	else
 		Header = Panel;
+
+	if(ChatOpen)
+	{
+		Panel.HSplitTop(4.0f, 0, &Panel);
+		Panel.HSplitBottom(98.0f, &Panel, &SubChatArea);
+	}
+	if(Expanded)
+	{
+		Panel.HSplitTop(4.0f, 0, &Panel);
+		Panel.HSplitBottom(24.0f, &Members, &Actions);
+	}
+
 	Header.VSplitRight(28.0f, &Header, &Expand);
 	Expand.VSplitLeft(4.0f, 0, &Expand);
 	if(DoButton_Menu(&s_ExpandParty, Expanded ? "-" : "+", Expanded, &Expand, BUTTONSTYLE_GHOST))
 		m_PartyExpanded = !m_PartyExpanded;
+
+	Header.VSplitRight(52.0f, &Header, &ChatBtn);
+	ChatBtn.VSplitLeft(4.0f, 0, &ChatBtn);
+	if(DoButton_Menu(&s_ChatToggle, Localize("Chat"), ChatOpen, &ChatBtn, ChatOpen ? BUTTONSTYLE_ACCENT : BUTTONSTYLE_GHOST))
+		m_PartyChatSubpageOpen = !m_PartyChatSubpageOpen;
+
+	Header.VSplitRight(56.0f, &Header, &InviteBtn);
+	InviteBtn.VSplitLeft(4.0f, 0, &InviteBtn);
+	if(DoButton_Menu(&s_SubInvite, Localize("Invite"), 0, &InviteBtn, BUTTONSTYLE_NORMAL))
+		pPlatform->OpenPartyInviteDialog();
 
 	CUIRect Primary;
 	if(Party.m_TargetType != PLATFORM_PARTY_TARGET_NONE)
@@ -6221,7 +6882,7 @@ void CMenus::RenderPartyPanel(CUIRect *pMainView)
 			{
 				if(AllReady || s_ConfirmForce)
 				{
-				pPlatform->LaunchParty(!AllReady);
+					pPlatform->LaunchParty(!AllReady);
 					s_ConfirmForce = false;
 				}
 				else
@@ -6238,48 +6899,70 @@ void CMenus::RenderPartyPanel(CUIRect *pMainView)
 	else
 		s_ConfirmForce = false;
 	UI()->DoLabelScaled(
-		&Header, aHeader, FitScaledLabelFontSize(TextRender(), aHeader, 10.5f, Header.w, UI()->Scale()), -1);
-	if(!Expanded)
-		return;
+		&Header, aHeader, FitScaledLabelFontSize(TextRender(), aHeader, 10.2f, Header.w, UI()->Scale()), -1);
 
-	for(int i = 0; i < MemberCount; i++)
+	if(Expanded)
 	{
-		CPlatformUserInfo Member;
-		if(!pPlatform->PartyMemberInfo(i, &Member))
-			continue;
-		CUIRect Cell, Avatar, Label;
-		Members.VSplitLeft(min(124.0f, Members.w), &Cell, &Members);
-		Cell.VSplitLeft(26.0f, &Avatar, &Label);
-		Avatar.Margin(1.0f, &Avatar);
-		DrawSteamAvatar(Avatar, Member.m_UserID);
-		char aMember[160];
-		str_format(aMember,
-				   sizeof(aMember),
-				   "%s%s\n%s",
-				   Member.m_LobbyOwner ? "★ " : "",
-				   Member.m_aName,
-				   Member.m_PartyReady ? Localize("Ready") : Localize("Not ready"));
+		for(int i = 0; i < MemberCount; i++)
+		{
+			CPlatformUserInfo Member;
+			if(!pPlatform->PartyMemberInfo(i, &Member))
+				continue;
+			CUIRect Cell, SkinIcon, Label;
+			Members.VSplitLeft(min(140.0f, Members.w), &Cell, &Members);
+			Cell.VSplitLeft(30.0f, &SkinIcon, &Label);
+			CPartySkinDesc MemberSkin;
+			if(Member.m_Local)
+			{
+				InitDefaultPartySkin(&MemberSkin);
+				str_copy(MemberSkin.m_aBody, g_Config.m_PlayerBody, sizeof(MemberSkin.m_aBody));
+				str_copy(MemberSkin.m_aHead, g_Config.m_PlayerHead, sizeof(MemberSkin.m_aHead));
+				str_copy(MemberSkin.m_aTopper, g_Config.m_PlayerTopper, sizeof(MemberSkin.m_aTopper));
+				str_copy(MemberSkin.m_aEye, g_Config.m_PlayerEye, sizeof(MemberSkin.m_aEye));
+				str_copy(MemberSkin.m_aHand, g_Config.m_PlayerHand, sizeof(MemberSkin.m_aHand));
+				str_copy(MemberSkin.m_aFoot, g_Config.m_PlayerFoot, sizeof(MemberSkin.m_aFoot));
+				MemberSkin.m_ColorBody = g_Config.m_PlayerColorBody;
+				MemberSkin.m_ColorFeet = g_Config.m_PlayerColorFeet;
+				MemberSkin.m_ColorTopper = g_Config.m_PlayerColorTopper;
+				MemberSkin.m_ColorSkin = g_Config.m_PlayerColorSkin;
+			}
+			else
+				ParsePartySkinData(Member.m_aPartySkin, &MemberSkin);
+			RenderPartySkinPreview(MemberSkin, vec2(SkinIcon.x + SkinIcon.w * 0.5f, SkinIcon.y + SkinIcon.h * 0.62f), 22.0f);
+
+			char aMember[160];
+			str_format(aMember,
+					   sizeof(aMember),
+					   "%s%s\n%s",
+					   Member.m_LobbyOwner ? "★ " : "",
+					   Member.m_aName,
+					   Member.m_PartyReady ? Localize("Ready") : Localize("Not ready"));
+			UI()->DoLabelScaled(
+				&Label, aMember, FitScaledLabelFontSize(TextRender(), aMember, 8.5f, Label.w, UI()->Scale()), -1);
+			if(Members.w <= 1.0f)
+				break;
+		}
+
+		CUIRect Leave;
+		Actions.VSplitRight(100.0f, &Actions, &Leave);
+		Leave.VSplitLeft(4.0f, 0, &Leave);
+		if(DoButton_Menu(&s_LeaveParty, Localize("Leave party"), 0, &Leave, BUTTONSTYLE_DANGER))
+		{
+			pPlatform->LeaveParty();
+			m_PartyExpanded = false;
+			m_PartyChatSubpageOpen = false;
+			s_ConfirmForce = false;
+			return;
+		}
 		UI()->DoLabelScaled(
-			&Label, aMember, FitScaledLabelFontSize(TextRender(), aMember, 8.5f, Label.w, UI()->Scale()), -1);
-		if(Members.w <= 1.0f)
-			break;
+			&Actions,
+			Localize(Party.m_LocalOwner ? "Select a room below, then wait for Ready." : "The leader selects the target."),
+			9.0f,
+			-1);
 	}
 
-	CUIRect Leave;
-	Actions.VSplitRight(100.0f, &Actions, &Leave);
-	Leave.VSplitLeft(4.0f, 0, &Leave);
-	if(DoButton_Menu(&s_LeaveParty, Localize("Leave party"), 0, &Leave, BUTTONSTYLE_DANGER))
-	{
-		pPlatform->LeaveParty();
-		m_PartyExpanded = false;
-		s_ConfirmForce = false;
-		return;
-	}
-	UI()->DoLabelScaled(
-		&Actions,
-		Localize(Party.m_LocalOwner ? "Select a room below, then wait for Ready." : "The leader selects the target."),
-		9.0f,
-		-1);
+	if(ChatOpen)
+		RenderPartyChatBox(SubChatArea, true, true);
 }
 
 void CMenus::RenderPlay(CUIRect MainView)
@@ -8300,16 +8983,15 @@ int CMenus::Render()
 		ms_ColorTabbarActive = ms_ColorTabbarActiveOutgame;
 	}
 
+	SyncLocalPartySkin();
+
 	CUIRect Navigation;
 	CUIRect MainView;
 	const int RequestedPage = Client()->State() == IClient::STATE_OFFLINE ? g_Config.m_UiPage : m_GamePage;
 	const bool FullscreenResearch = RequestedPage == PAGE_RESEARCH;
 
-	if(!FullscreenResearch)
-	{
-		Screen.Margin(g_Config.m_UiWideview ? 6.0f : 10.0f, &Screen);
-		LayoutCenterPanel(&Screen, &Screen);
-	}
+	// Persistent horizontal top navigation bar across all pages (Scheme B).
+	Screen.HSplitTop(38.0f, &Navigation, &Screen);
 
 	static bool s_SoundCheck = false;
 	if(!s_SoundCheck && m_Popup == POPUP_NONE)
@@ -8342,22 +9024,27 @@ int CMenus::Render()
 		const bool FrontCanvas = OfflineFrontCanvas();
 		if(Client()->State() == IClient::STATE_OFFLINE)
 			m_ActivePage = g_Config.m_UiPage;
-		if(FrontCanvas || FullscreenResearch)
+
+		if(FullscreenResearch)
 			MainView = Screen;
+		else if(FrontCanvas)
+		{
+			MainView = Screen;
+			MainView.Margin(12.0f, &MainView);
+			LayoutCenterPanel(&MainView, &MainView);
+		}
 		else
 		{
-			const float NavigationWidth = Screen.w < 900.0f ? 126.0f : 154.0f;
-			Screen.VSplitLeft(NavigationWidth, &Navigation, &MainView);
-			MainView.VSplitLeft(10.0f, 0, &MainView);
-			MainView.HMargin(2.0f, &MainView);
-		}
-		if(!FrontCanvas && !FullscreenResearch)
+			MainView = Screen;
+			MainView.Margin(g_Config.m_UiWideview ? 6.0f : 10.0f, &MainView);
+			LayoutCenterPanel(&MainView, &MainView);
 			DrawOpenPageFrame(&MainView);
+		}
 		const CUIRect PageBounds = MainView;
 		const float PageEase = MenuEaseOutCubic(m_PageTransition);
-		const float PageOffset = (1.0f - PageEase) * 14.0f / max(1.0f, UI()->Scale());
-		MainView.x += PageOffset;
-		MainView.w -= PageOffset;
+		const float PageOffset = (1.0f - PageEase) * 8.0f / max(1.0f, UI()->Scale());
+		MainView.y += PageOffset;
+		MainView.h = max(0.0f, MainView.h - PageOffset);
 
 		// render current page
 		if(Client()->State() != IClient::STATE_OFFLINE)
@@ -8423,16 +9110,15 @@ int CMenus::Render()
 			m_EscapePressed = false;
 		}
 
-		if(m_PageTransition < 0.999f)
+		if(!FrontCanvas && m_PageTransition < 0.999f)
 		{
 			vec4 Veil = ms_ColorBgDeep;
-			Veil.a = (1.0f - PageEase) * 0.22f;
+			Veil.a = (1.0f - PageEase) * 0.18f;
 			RenderTools()->DrawUIRect(&PageBounds, Veil, CUI::CORNER_ALL, ms_PanelRounding);
 		}
 
-		// Draw navigation last so compact hover labels can float over the page.
-		if(!FrontCanvas && !FullscreenResearch)
-			RenderMenubar(Navigation);
+		// Render the persistent top navigation bar across all pages.
+		RenderMenubar(Navigation);
 	}
 	else
 	{

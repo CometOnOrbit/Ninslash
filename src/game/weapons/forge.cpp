@@ -111,13 +111,13 @@ CForgeRecipe CForge::Resolve(const CWeaponSpec &Target,
 		return Recipe;
 	if(ModStatus > 0)
 	{
-		CResolvedWeaponProfile ProductProfile;
-		if(!CWeaponCatalog::TryResolve(ModResult.m_Product, &ProductProfile))
+		CWeaponCombatProfile ProductCombat;
+		if(!WeaponLuaTryResolveProfiles(ModResult.m_Product, &ProductCombat, 0, 0))
 			return Recipe;
 		Recipe.m_Operation = FORGEOP_MOD_RECIPE;
 		Recipe.m_Product = ModResult.m_Product;
 		Recipe.m_Cost = ModResult.m_Cost;
-		Recipe.m_ProductMaxAmmo = ProductProfile.m_Combat.m_MaxAmmo;
+		Recipe.m_ProductMaxAmmo = ProductCombat.m_MaxAmmo;
 		Recipe.m_ProductAmmo = MapAmmo(TargetAmmo, TargetProfile.m_Combat.m_MaxAmmo, Recipe.m_ProductMaxAmmo);
 		str_copy(Recipe.m_aRecipeName, ModResult.m_aName, sizeof(Recipe.m_aRecipeName));
 		Recipe.m_Result = Recipe.m_Product == Target ? FORGERESULT_NO_CHANGE : FORGERESULT_SUCCESS;
@@ -158,13 +158,13 @@ CForgeRecipe CForge::Resolve(const CWeaponSpec &Target,
 
 	if(!Recipe.m_Product.IsValid())
 		return Recipe;
-	CResolvedWeaponProfile ProductProfile;
-	if(!CWeaponCatalog::TryResolve(Recipe.m_Product, &ProductProfile))
+	CWeaponCombatProfile ProductCombat;
+	if(!WeaponLuaTryResolveProfiles(Recipe.m_Product, &ProductCombat, 0, 0))
 	{
 		Recipe.m_Product = {};
 		return Recipe;
 	}
-	Recipe.m_ProductMaxAmmo = ProductProfile.m_Combat.m_MaxAmmo;
+	Recipe.m_ProductMaxAmmo = ProductCombat.m_MaxAmmo;
 	Recipe.m_ProductAmmo = MapAmmo(TargetAmmo, TargetProfile.m_Combat.m_MaxAmmo, Recipe.m_ProductMaxAmmo);
 	if(Recipe.m_Product == Target)
 	{

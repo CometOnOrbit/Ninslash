@@ -80,8 +80,10 @@ class CBuilding : public CEntity
 	void SetPveSwitchActive(bool Active);
 	void SetPveReactorObjective(bool Active, int MaxLife = 0);
 	void SetPveTransient(bool Transient) { m_PveTransient = Transient; }
+	using CEntity::TakeDamage;
 	virtual void TakeDamage(int Damage, const CAttackSource &Source, vec2 Force = vec2(0, 0));
-	void Destroy();
+	virtual void TriggerDestroy();
+	void RefundPveKit();
 
 	vec2 m_DamagePos;
 

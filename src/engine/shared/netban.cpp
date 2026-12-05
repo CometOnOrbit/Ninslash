@@ -33,11 +33,13 @@ CNetBan::CNetHash::CNetHash(const CNetRange *pRange)
 {
 	m_Hash = 0;
 	m_HashIndex = 0;
-	for(int i = 0; pRange->m_LB.ip[i] == pRange->m_UB.ip[i]; ++i)
+	const int MaxIndex = pRange->m_LB.type == NETTYPE_IPV4 ? 4 : 16;
+	for(int i = 0; i < MaxIndex && pRange->m_LB.ip[i] == pRange->m_UB.ip[i]; ++i)
 	{
 		m_Hash += pRange->m_LB.ip[i];
 		++m_HashIndex;
 	}
+	m_HashIndex %= MaxIndex;
 	m_Hash &= 0xFF;
 }
 

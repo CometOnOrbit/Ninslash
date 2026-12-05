@@ -1,6 +1,3 @@
-#include <list>
-#include <vector>
-
 #include <base/system.h>
 #include <base/math.h>
 #include <base/vmath.h>
@@ -13,17 +10,12 @@
 #include <game/layers.h>
 #include <game/collision.h>
 
-using namespace std;
-
 bool CCollision::AStar(vec2 Start, vec2 End)
 {
-	vector<CWaypoint *> path;
-
 	// Define points to work with
 	CWaypoint *StartWP = GetClosestWaypoint(Start);
 	CWaypoint *EndWP = GetClosestWaypoint(End);
 	CWaypoint *CurrentWP = 0;
-	CWaypoint *ChildWP = 0;
 
 	if(!StartWP || !EndWP)
 		return false;
@@ -34,28 +26,25 @@ bool CCollision::AStar(vec2 Start, vec2 End)
 			m_apWaypoint[i]->ClearForAStar();
 	}
 
-	// Define the open and the close list
-	list<CWaypoint *> openList;
-	list<CWaypoint *> closedList;
-	list<CWaypoint *>::iterator i;
-
+	CWaypoint *apOpen[MAX_WAYPOINTS];
+	int OpenCount = 0;
 	unsigned int n = 0;
+	const float AcidLevel = m_GlobalAcid ? GetGlobalAcidLevel() : 0.0f;
 
-	// Add the start point to the openList
-	openList.push_back(StartWP);
+	apOpen[OpenCount++] = StartWP;
 	StartWP->m_Opened = true;
 
-	// while (n == 0 || (CurrentWP != EndWP && n < 400))
-
-	while(n < 2000 && !openList.empty())
+	while(n < 2000 && OpenCount > 0)
 	{
-		// Look for the smallest F value in the openList and make it the current point
-		CurrentWP = openList.front();
-		for(i = openList.begin(); i != openList.end(); ++i)
+		// Look for the smallest F value in apOpen and make it the current point
+		int BestIdx = 0;
+		CurrentWP = apOpen[0];
+		for(int i = 1; i < OpenCount; ++i)
 		{
-			if((*i)->m_F <= CurrentWP->m_F)
+			if(apOpen[i]->m_F <= CurrentWP->m_F)
 			{
-				CurrentWP = (*i);
+				CurrentWP = apOpen[i];
+				BestIdx = i;
 			}
 		}
 
@@ -63,63 +52,39 @@ bool CCollision::AStar(vec2 Start, vec2 End)
 		if(CurrentWP == EndWP)
 			break;
 
-		// Remove the current point from the openList
-		openList.remove(CurrentWP);
+		// O(1) swap-remove from apOpen
+		apOpen[BestIdx] = apOpen[--OpenCount];
 		CurrentWP->m_Opened = false;
-
-		// Add the current point to the closedList
-		closedList.push_back(CurrentWP);
 		CurrentWP->m_Closed = true;
 
 		// Get all current's adjacent walkable points
 		for(int w = 0; w < CurrentWP->m_ConnectionCount; w++)
 		{
-			// Get this point
-			ChildWP = CurrentWP->m_apConnection[w];
-			if(!ChildWP)
+			CWaypoint *ChildWP = CurrentWP->m_apConnection[w];
+			if(!ChildWP || ChildWP->m_Closed)
 				continue;
 
-			if(ChildWP->m_Closed)
+			if(m_GlobalAcid && AcidLevel < ChildWP->m_Pos.y)
 				continue;
 
-			if(m_GlobalAcid && GetGlobalAcidLevel() < ChildWP->m_Pos.y)
-				continue;
-
-			// If it's already in the openList
 			if(ChildWP->m_Opened)
 			{
-				// If it has a worse g score than the one that pass through the current point
-				// then its path is improved when it's parent is the current point
 				if(ChildWP->m_G > ChildWP->GetGScore(CurrentWP, EndWP->m_Pos))
 				{
-					// Change its parent and g score
 					ChildWP->m_pParent = CurrentWP;
 					ChildWP->ComputeScores(EndWP->m_Pos);
 				}
 			}
-			else
+			else if(OpenCount < MAX_WAYPOINTS)
 			{
-				// Add it to the openList with current point as parent
-				openList.push_back(ChildWP);
+				apOpen[OpenCount++] = ChildWP;
 				ChildWP->m_Opened = true;
-
-				// Compute it's g, h and f score
 				ChildWP->m_pParent = CurrentWP;
 				ChildWP->ComputeScores(EndWP->m_Pos);
 			}
 		}
 
 		n++;
-	}
-
-	// Reset
-	for(i = openList.begin(); i != openList.end(); ++i)
-	{
-		(*i)->m_Opened = false;
-	}
-	for(i = closedList.begin(); i != closedList.end(); ++i)
-	{
-		(*i)->m_Closed = false;
 	}
 
 	if(m_pPath)
@@ -130,26 +95,23 @@ bool CCollision::AStar(vec2 Start, vec2 End)
 	if(CurrentWP != EndWP)
 		return false;
 
-	// Resolve the path starting from the end point
+	// Resolve the path starting from the end point in O(N) using tail pointer
+	CWaypointPath *pTail = 0;
 	while(CurrentWP->m_pParent && CurrentWP != StartWP)
 	{
-		/*
-		if (!m_pPath)
-			m_pPath = new CWaypointPath(CurrentWP->m_Pos);
-		else
-			m_pPath->PushBack(new CWaypointPath(CurrentWP->m_Pos));
-		*/
-
-		// m_pPath = new CWaypointPath(CurrentWP->m_Pos, m_pPath);
-
+		CWaypointPath *pNode = new CWaypointPath(CurrentWP->m_Pos);
 		if(!m_pPath)
-			m_pPath = new CWaypointPath(CurrentWP->m_Pos);
+		{
+			m_pPath = pNode;
+			pTail = pNode;
+		}
 		else
-			m_pPath->Add(CurrentWP->m_Pos);
-
-		// path.push_back(CurrentWP->getPosition());
+		{
+			pTail->m_pNext = pNode;
+			pNode->m_pParent = pTail;
+			pTail = pNode;
+		}
 		CurrentWP = CurrentWP->m_pParent;
-		n++;
 	}
 
 	// for displaying the chosen waypoints
@@ -163,17 +125,15 @@ bool CCollision::AStar(vec2 Start, vec2 End)
 		for(int w = 0; w < 80; w++)
 		{
 			m_PathLen = w;
-			m_aPath[w] = vec2(Wp->m_Pos.x, Wp->m_Pos.y);
+			m_aPath[w] = Wp->m_Pos;
 
 			if(Wp->m_pNext)
 				Wp = Wp->m_pNext;
 			else
 				break;
 		}
+		return true;
 	}
 
-	if(m_pPath)
-		return true;
-	else
-		return false;
+	return false;
 }

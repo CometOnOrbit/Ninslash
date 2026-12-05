@@ -105,7 +105,7 @@ bool CIndustrialBoss::Target()
 {
 	float Best = 1600;
 	m_TargetIndex = -1;
-	for(int i = 0; i < MAX_CHARACTERS; i++)
+	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		CCharacter *p = GameServer()->GetPlayerChar(i);
 		if(!p || !p->IsAlive() || p->m_IsBot || p->Invisible())
@@ -193,7 +193,7 @@ void CIndustrialBoss::Think()
 }
 void CIndustrialBoss::HurtSegment(vec2 From, vec2 To, float Radius, int Damage, bool Once)
 {
-	for(int i = 0; i < MAX_CHARACTERS; i++)
+	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		CCharacter *p = GameServer()->GetPlayerChar(i);
 		if(!p || !p->IsAlive() || p->m_IsBot || (Once && m_aHit[i]))
@@ -273,7 +273,7 @@ void CIndustrialBoss::TickShots()
 				continue;
 			}
 			if(S.m_Kind == 8)
-				for(int j = 0; j < MAX_CHARACTERS; j++)
+				for(int j = 0; j < MAX_CLIENTS; j++)
 				{
 					CCharacter *p = GameServer()->GetPlayerChar(j);
 					if(!p || !p->IsAlive() || p->m_IsBot || S.m_aHit[j])
@@ -297,7 +297,7 @@ void CIndustrialBoss::TickShots()
 				continue;
 			}
 			bool Hit = false;
-			for(int j = 0; j < MAX_CHARACTERS; j++)
+			for(int j = 0; j < MAX_CLIENTS; j++)
 			{
 				CCharacter *p = GameServer()->GetPlayerChar(j);
 				if(!p || !p->IsAlive() || p->m_IsBot)

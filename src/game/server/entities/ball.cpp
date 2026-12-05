@@ -75,7 +75,7 @@ void CBall::Tick()
 	}
 
 	if(m_Core.m_Pos.x < -1000 || m_Core.m_Pos.x > GameServer()->Collision()->GetWidth() * 32 + 1000 ||
-	   m_Core.m_Pos.y < -1000 || m_Core.m_Pos.y > GameServer()->Collision()->GetWidth() * 32 + 1000)
+	   m_Core.m_Pos.y < -1000 || m_Core.m_Pos.y > GameServer()->Collision()->GetHeight() * 32 + 1000)
 		RoundReset();
 }
 

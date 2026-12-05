@@ -295,7 +295,7 @@ void CWeapon::UpdateStats()
 
 void CWeapon::SurvivalReset()
 {
-	if(m_Released || m_DestructionTick)
+	if(!m_IsTurret && (m_Released || m_DestructionTick))
 	{
 		GameServer()->m_World.DestroyEntity(this);
 	}

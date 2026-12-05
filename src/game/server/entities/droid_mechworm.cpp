@@ -64,12 +64,14 @@ CCharacter *CMechWorm::FindPrey()
 	// It hears through the ground: no line of sight needed.
 	CCharacter *pBest = 0;
 	float Best = 1600.0f;
-	for(int i = 0; i < MAX_CHARACTERS; i++)
+	const bool Coop = GameServer()->m_pController->IsCoop();
+	const int MaxScan = Coop ? MAX_CLIENTS : MAX_CHARACTERS;
+	for(int i = 0; i < MaxScan; i++)
 	{
 		CCharacter *pChr = GameServer()->GetPlayerChar(i);
 		if(!pChr || !pChr->IsAlive() || pChr->Invisible())
 			continue;
-		if(GameServer()->m_pController->IsCoop() && pChr->m_IsBot)
+		if(Coop && pChr->m_IsBot)
 			continue;
 		const float d = distance(pChr->m_Pos, m_Pos);
 		if(d < Best)
@@ -125,7 +127,7 @@ void CMechWorm::HurtContacts()
 	const vec2 Mouth = CMechWorm::Mouth();
 	const float DamageScale = m_Type == DROIDTYPE_BOSSWORM ?
 		BossV5DepthDamage(g_Config.m_SvMapGenLevel) * BossV5PhaseDamage(Phase()) : 1.0f;
-	for(int i = 0; i < MAX_CHARACTERS; i++)
+	for(int i = 0; i < MAX_CLIENTS; i++)
 	{
 		CCharacter *pChr = GameServer()->GetPlayerChar(i);
 		if(!pChr || !pChr->IsAlive() || pChr->m_IsBot)

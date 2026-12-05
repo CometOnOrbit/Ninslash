@@ -54,7 +54,8 @@ CWeaponVisualProfile EmptyVisualProfile()
 			0,
 			0,
 			0.0f,
-			WEAPON_IMPACT_EFFECT_NONE};
+			WEAPON_IMPACT_EFFECT_NONE,
+			-1};
 }
 
 bool IsValidSound(int Sound)
@@ -194,28 +195,16 @@ CWeaponSpec CWeaponCatalog::Static(StaticWeaponType Type, int Level)
 {
 	if(Type < 0 || Type >= NUM_STATIC_WEAPONS || Level < 0 || Level > WEAPON_SPEC_MAX_LEVEL)
 		return {};
-	for(int Index = 0; Index < DefinitionCount(); ++Index)
-	{
-		CWeaponDefinition Definition;
-		if(TryGetDefinitionByIndex(Index, &Definition) && Definition.m_Kind == EWeaponDefinitionKind::Static &&
-		   Definition.m_StaticType == Type)
-			return {Definition.m_Id, static_cast<uint8_t>(Level)};
-	}
-	return {};
+	const WeaponDefinitionId Id = WeaponLuaStaticId(Type);
+	return Id != WeaponDefinitionId::Invalid ? CWeaponSpec{Id, static_cast<uint8_t>(Level)} : CWeaponSpec{};
 }
 
 CWeaponSpec CWeaponCatalog::Modular(int Part1, int Part2, int Level)
 {
 	if(!IsValidPartCombination(Part1, Part2) || Level < 0 || Level > WEAPON_SPEC_MAX_LEVEL)
 		return {};
-	for(int Index = 0; Index < DefinitionCount(); ++Index)
-	{
-		CWeaponDefinition Definition;
-		if(TryGetDefinitionByIndex(Index, &Definition) && Definition.m_Kind == EWeaponDefinitionKind::Modular &&
-		   Definition.m_Part1 == Part1 && Definition.m_Part2 == Part2)
-			return {Definition.m_Id, static_cast<uint8_t>(Level)};
-	}
-	return {};
+	const WeaponDefinitionId Id = WeaponLuaModularId(Part1, Part2);
+	return Id != WeaponDefinitionId::Invalid ? CWeaponSpec{Id, static_cast<uint8_t>(Level)} : CWeaponSpec{};
 }
 
 const char *CWeaponCatalog::Part1NameKey(int Part1)
@@ -423,17 +412,11 @@ bool CWeaponCatalog::TryResolveAttack(const CAttackSource &Source,
 {
 	if(Source.m_Kind == EAttackSourceKind::PlayerWeapon)
 	{
-		CResolvedWeaponProfile Profile;
-		if(!TryResolve(Source.m_Weapon, &Profile))
+		CWeaponPvpProfile Pvp;
+		if(!WeaponLuaTryResolveProfiles(Source.m_Weapon, pCombat, (pCombat && ApplyPvp) ? &Pvp : 0, pVisual))
 			return false;
-		if(pCombat)
-		{
-			*pCombat = Profile.m_Combat;
-			if(ApplyPvp)
-				::ApplyPvpProfile(pCombat, Profile.m_Pvp);
-		}
-		if(pVisual)
-			*pVisual = Profile.m_Visual;
+		if(pCombat && ApplyPvp)
+			::ApplyPvpProfile(pCombat, Pvp);
 		return true;
 	}
 

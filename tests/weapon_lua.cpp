@@ -27,6 +27,61 @@ static uint64_t Hash(uint64_t Value, const void *pData, size_t Size)
 	return Value;
 }
 
+static uint64_t HashCombat(uint64_t Value, const CWeaponCombatProfile &Src)
+{
+	const auto Int = [&](int Field) { Value = Hash(Value, &Field, sizeof(Field)); };
+	const auto Flt = [&](float Field) { Value = Hash(Value, &Field, sizeof(Field)); };
+	const auto Bool = [&](bool Field)
+	{
+		const unsigned char Byte = Field ? 1 : 0;
+		Value = Hash(Value, &Byte, 1);
+	};
+	Int(Src.m_FiringType);
+	Flt(Src.m_FireRate);
+	Bool(Src.m_FullAuto);
+	Int(Src.m_MaxAmmo);
+	Bool(Src.m_UsesAmmo);
+	Int(Src.m_ShotSpread);
+	Flt(Src.m_ProjectileSpread);
+	Flt(Src.m_ProjectileSpeed);
+	Flt(Src.m_ProjectileCurvature);
+	Flt(Src.m_ProjectileLife);
+	Flt(Src.m_ProjectileDamage);
+	Flt(Src.m_ProjectileKnockback);
+	Flt(Src.m_ExplosionSize);
+	Flt(Src.m_ExplosionDamage);
+	Flt(Src.m_MeleeHitRadius);
+	Flt(Src.m_WeaponKnockback);
+	Int(Src.m_BurstCount);
+	Flt(Src.m_BurstReload);
+	Int(Src.m_AiAttackRange);
+	Bool(Src.m_ValidForTurret);
+	Flt(Src.m_ThrowForce);
+	Flt(Src.m_FlameAmount);
+	Flt(Src.m_ElectroAmount);
+	Bool(Src.m_ExplosiveProjectile);
+	Bool(Src.m_LaserWeapon);
+	Int(Src.m_CursorWeapon);
+	Int(Src.m_Cost);
+	Bool(Src.m_Aimline);
+	Int(Src.m_ProjectilePosType);
+	Int(Src.m_LaserRange);
+	Int(Src.m_LaserCharge);
+	Int(Src.m_ProjectileBounces);
+	Bool(Src.m_AutoPick);
+	Flt(Src.m_ChargeDamageMin);
+	Flt(Src.m_ChargeDamageMax);
+	Flt(Src.m_ChargeRangeMin);
+	Flt(Src.m_ChargeRangeMax);
+	Flt(Src.m_ChargePowerMin);
+	Flt(Src.m_ChargePowerMax);
+	Int(Src.m_ProjectilePenetration);
+	Int(Src.m_ChargePenetrationMax);
+	Bool(Src.m_ChargeControlsLaser);
+	Bool(Src.m_DirectMelee);
+	return Value;
+}
+
 static uint64_t OfficialCombatDigest()
 {
 	uint64_t Value = 1469598103934665603ULL;
@@ -45,7 +100,7 @@ static uint64_t OfficialCombatDigest()
 			CResolvedWeaponProfile Profile;
 			const CWeaponSpec Spec{Definition.m_Id, static_cast<uint8_t>(Level)};
 			assert(CWeaponCatalog::TryResolve(Spec, &Profile));
-			Value = Hash(Value, &Profile.m_Combat, sizeof(Profile.m_Combat));
+			Value = HashCombat(Value, Profile.m_Combat);
 		}
 	}
 	for(EAttackSourceKind Kind : {EAttackSourceKind::Droid, EAttackSourceKind::DeathEffect})
@@ -57,14 +112,14 @@ static uint64_t OfficialCombatDigest()
 														? CAttackSource::Droid(-1, Type)
 														: CAttackSource::Droid(-1, Type, true),
 													&Combat));
-			Value = Hash(Value, &Combat, sizeof(Combat));
+			Value = HashCombat(Value, Combat);
 		}
 	}
 	for(int Type = 0; Type < WEAPON_BUILDING_PROFILE_COUNT; ++Type)
 	{
 		CWeaponCombatProfile Combat;
 		assert(CWeaponCatalog::TryResolveAttack(CAttackSource::Building(-1, Type), &Combat));
-		Value = Hash(Value, &Combat, sizeof(Combat));
+		Value = HashCombat(Value, Combat);
 	}
 	return Value;
 }
@@ -334,9 +389,9 @@ int main()
 	ValidateLegacyRangedMechanics();
 	const uint64_t CombatDigest = OfficialCombatDigest();
 	const uint64_t VisualDigest = OfficialVisualDigest();
-	if(CombatDigest != 0x19107c7996364081ULL)
+	if(CombatDigest != 0x12e4baa649cbf239ULL)
 		fprintf(stderr, "official combat digest: 0x%016llx\n", (unsigned long long)CombatDigest);
-	assert(CombatDigest == 0x19107c7996364081ULL);
+	assert(CombatDigest == 0x12e4baa649cbf239ULL);
 	if(VisualDigest != 0x6c4cccf5b8d20a8dULL)
 		fprintf(stderr, "official visual digest: 0x%016llx\n", (unsigned long long)VisualDigest);
 	assert(VisualDigest == 0x6c4cccf5b8d20a8dULL);

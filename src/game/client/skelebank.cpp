@@ -10,91 +10,53 @@ void CSkelebank::Init(IStorage *pStorage)
 {
 	m_pStorage = pStorage;
 
-	// mind the order!
-	AddSkeleton("data/anim/player.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/player.atlas", IStorage::STORAGETYPE_CLIENT);
+	// mind the order! Matches SKELETON_* / ATLAS_* enums in skelebank.h.
+	static const char *const s_apAssets[][2] = {
+		{"data/anim/player.json", "data/anim/player.atlas"},
+		{"data/anim/alien.json", "data/anim/alien.atlas"},
+		{"data/anim/robo.json", "data/anim/robo.atlas"},
+		{"data/anim/foxy.json", "data/anim/foxy.atlas"},
+		{"data/anim/skele.json", "data/anim/skele.atlas"},
+		{"data/anim/ears.json", "data/anim/ears.atlas"},
+		{"data/anim/gasmask.json", "data/anim/gasmask.atlas"},
+		{"data/anim/walker.json", "data/anim/walker.atlas"},
+		{"data/anim/drone.json", "data/anim/drone.atlas"},
+		{"data/anim/walker_bottom.json", "data/anim/walker_bottom.atlas"},
+		{"data/anim/door1.json", "data/anim/door1.atlas"},
+		{"data/anim/jumppad.json", "data/anim/jumppad.atlas"},
+		{"data/anim/reactor.json", "data/anim/reactor.atlas"},
+		{"data/anim/teslacoil.json", "data/anim/teslacoil.atlas"},
+		{"data/anim/screen.json", "data/anim/screen.atlas"},
+		{"data/anim/shop.json", "data/anim/shop.atlas"},
+		{"data/anim/stardroid.json", "data/anim/stardroid.atlas"},
+		{"data/anim/crawler.json", "data/anim/crawler.atlas"},
+		{"data/anim/lost_protocol/pve_drone_assault.json", "data/anim/lost_protocol/pve_drone_assault.atlas"},
+		{"data/anim/lost_protocol/pve_drone_guardian.json", "data/anim/lost_protocol/pve_drone_guardian.atlas"},
+		{"data/anim/lost_protocol/pve_drone_repair.json", "data/anim/lost_protocol/pve_drone_repair.atlas"},
+		{"data/anim/foundry_warden/warden-motion-v2.json", "data/anim/foundry_warden/warden-motion-v2.atlas"},
+		{"data/anim/abyss_angler/abyss-angler.json", "data/anim/abyss_angler/abyss-angler.atlas"},
+		{"data/anim/rail_reaper/rail-reaper.json", "data/anim/rail_reaper/rail-reaper.atlas"},
+		{"data/anim/bastion_strider/bastion-strider.json", "data/anim/bastion_strider/bastion-strider.atlas"},
+		{"data/anim/storm_seraph/storm-seraph.json", "data/anim/storm_seraph/storm-seraph.atlas"},
+		{"data/anim/siege_monolith/siege-monolith.json", "data/anim/siege_monolith/siege-monolith.atlas"},
+		{"data/anim/skitter_matriarch/skitter-matriarch.json", "data/anim/skitter_matriarch/skitter-matriarch.atlas"},
+		{"data/anim/mech_worm/mech_worm.json", "data/anim/mech_worm/mech_worm.atlas"},
+	};
+	static_assert(sizeof(s_apAssets) / sizeof(s_apAssets[0]) == (unsigned)NUM_SKELETONS &&
+					  (int)NUM_SKELETONS == (int)NUM_ATLASES,
+				  "s_apAssets must match SKELETON_* and ATLAS_* enums");
 
-	AddSkeleton("data/anim/alien.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/alien.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/robo.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/robo.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/foxy.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/foxy.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/skele.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/skele.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/ears.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/ears.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/gasmask.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/gasmask.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/walker.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/walker.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/drone.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/drone.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/walker_bottom.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/walker_bottom.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/door1.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/door1.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/jumppad.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/jumppad.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/reactor.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/reactor.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/teslacoil.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/teslacoil.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/screen.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/screen.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/shop.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/shop.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/stardroid.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/stardroid.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/crawler.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/crawler.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/lost_protocol/pve_drone_assault.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/lost_protocol/pve_drone_assault.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/lost_protocol/pve_drone_guardian.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/lost_protocol/pve_drone_guardian.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/lost_protocol/pve_drone_repair.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/lost_protocol/pve_drone_repair.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/foundry_warden/warden-motion-v2.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/foundry_warden/warden-motion-v2.atlas", IStorage::STORAGETYPE_CLIENT);
-
-	AddSkeleton("data/anim/abyss_angler/abyss-angler.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/abyss_angler/abyss-angler.atlas", IStorage::STORAGETYPE_CLIENT);
-	AddSkeleton("data/anim/rail_reaper/rail-reaper.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/rail_reaper/rail-reaper.atlas", IStorage::STORAGETYPE_CLIENT);
-	AddSkeleton("data/anim/bastion_strider/bastion-strider.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/bastion_strider/bastion-strider.atlas", IStorage::STORAGETYPE_CLIENT);
-	AddSkeleton("data/anim/storm_seraph/storm-seraph.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/storm_seraph/storm-seraph.atlas", IStorage::STORAGETYPE_CLIENT);
-	AddSkeleton("data/anim/siege_monolith/siege-monolith.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/siege_monolith/siege-monolith.atlas", IStorage::STORAGETYPE_CLIENT);
-	AddSkeleton("data/anim/skitter_matriarch/skitter-matriarch.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/skitter_matriarch/skitter-matriarch.atlas", IStorage::STORAGETYPE_CLIENT);
-	AddSkeleton("data/anim/mech_worm/mech_worm.json", IStorage::STORAGETYPE_CLIENT);
-	AddAtlas("data/anim/mech_worm/mech_worm.atlas", IStorage::STORAGETYPE_CLIENT);
+	for(unsigned i = 0; i < sizeof(s_apAssets) / sizeof(s_apAssets[0]); ++i)
+	{
+		AddSkeleton(s_apAssets[i][0], IStorage::STORAGETYPE_CLIENT);
+		AddAtlas(s_apAssets[i][1], IStorage::STORAGETYPE_CLIENT);
+	}
 }
 
 CSkelebank::~CSkelebank()
 {
+	m_lSkeletons.delete_all();
+	m_lAtlases.delete_all();
 }
 
 void CSkelebank::AddSkeleton(const char *pFilename, int StorageType)
@@ -125,19 +87,6 @@ void CSkelebank::AddSkeleton(const char *pFilename, int StorageType)
 	pSkeletonInfo->m_External = 1; // external by default;
 	str_copy(pSkeletonInfo->m_aName, aBuf, sizeof(pSkeletonInfo->m_aName));
 
-	// load file content, uhm double-work actually
-	IOHANDLE File = Storage()->OpenFile(pFilename, IOFLAG_READ, StorageType);
-	if(!File)
-		return;
-
-	//
-	unsigned DataSize = io_length(File);
-	pSkeletonInfo->m_pJsonData = (char *)mem_alloc(DataSize + 1, 1);
-	io_read(File, pSkeletonInfo->m_pJsonData, DataSize);
-	pSkeletonInfo->m_pJsonData[DataSize] = '\0';
-	io_close(File);
-
-	//
 	m_lSkeletons.add(pSkeletonInfo);
 }
 
@@ -171,18 +120,6 @@ void CSkelebank::AddAtlas(const char *pFilename, int StorageType)
 
 	pAtlas->m_External = 1; // external by default;
 	str_copy(pAtlas->m_aName, aBuf, sizeof(pAtlas->m_aName));
-
-	// load file content, uhm double-work actually
-	IOHANDLE File = Storage()->OpenFile(pFilename, IOFLAG_READ, StorageType);
-	if(!File)
-		return;
-
-	//
-	unsigned DataSize = io_length(File);
-	pAtlas->m_pAtlasData = (char *)mem_alloc(DataSize + 1, 1);
-	io_read(File, pAtlas->m_pAtlasData, DataSize);
-	pAtlas->m_pAtlasData[DataSize] = '\0';
-	io_close(File);
 
 	m_lAtlases.add(pAtlas);
 }

@@ -27,13 +27,14 @@ void CRenderTools::RenderEvalEnvelope(CEnvPoint *pPoints, int NumPoints, int Cha
 		return;
 	}
 
-	Time = fmod(Time, pPoints[NumPoints - 1].m_Time / 1000.0f) * 1000.0f;
+	const float SpanSeconds = pPoints[NumPoints - 1].m_Time / 1000.0f;
+	Time = (SpanSeconds > 0.0f) ? (fmod(Time, SpanSeconds) * 1000.0f) : 0.0f;
 	for(int i = 0; i < NumPoints - 1; i++)
 	{
 		if(Time >= pPoints[i].m_Time && Time <= pPoints[i + 1].m_Time)
 		{
 			float Delta = pPoints[i + 1].m_Time - pPoints[i].m_Time;
-			float a = (Time - pPoints[i].m_Time) / Delta;
+			float a = (Delta > 0.0f) ? ((Time - pPoints[i].m_Time) / Delta) : 0.0f;
 
 			if(pPoints[i].m_Curvetype == CURVETYPE_SMOOTH)
 				a = -2 * a * a * a + 3 * a * a; // second hermite basis
@@ -182,9 +183,12 @@ void CRenderTools::RenderQuads(
 		if(Loop) // loop
 		{
 			float SizeX = abs(pPoints[0].x - pPoints[1].x);
+			const float SizeWorldX = fx2f(SizeX);
+			if(SizeWorldX <= 0.0f)
+				continue;
 
-			int t = Points[2] / fx2f(SizeX);
-			int a = abs(Points[0] - Points[2]) / fx2f(SizeX) + 1;
+			int t = Points[2] / SizeWorldX;
+			int a = abs(Points[0] - Points[2]) / SizeWorldX + 1;
 
 			for(int i = t - a; i <= t + a; i++)
 			{
@@ -258,6 +262,13 @@ void CRenderTools::RenderTilemap(CTile *pTiles,
 	int EndY = (int)(ScreenY1 / Scale) + 1;
 	int EndX = (int)(ScreenX1 / Scale) + 1;
 
+	if(!pTiles || w <= 0 || h <= 0)
+	{
+		Graphics()->QuadsEnd();
+		Graphics()->MapScreen(ScreenX0, ScreenY0, ScreenX1, ScreenY1);
+		return;
+	}
+
 	// adjust the texture shift according to mipmap level
 	float TexSize = 1024.0f;
 	float Frac = (1.25f / TexSize) * (1 / FinalTilesetScale);
@@ -274,6 +285,8 @@ void CRenderTools::RenderTilemap(CTile *pTiles,
 				int AtlasX = 0;
 				int AtlasY = 0;
 				if(!pMapPath->ResolveVisualTile(mx, my, &AtlasX, &AtlasY))
+					continue;
+				if(AtlasX < 0 || AtlasX >= w || AtlasY < 0 || AtlasY >= h)
 					continue;
 				mx = AtlasX;
 				my = AtlasY;
@@ -305,14 +318,8 @@ void CRenderTools::RenderTilemap(CTile *pTiles,
 			}
 			else
 			{
-				if(mx < 0)
-					continue; // mx = 0;
-				if(mx >= w)
-					continue; // mx = w-1;
-				if(my < 0)
-					continue; // my = 0;
-				if(my >= h)
-					continue; // my = h-1;
+				if(mx < 0 || mx >= w || my < 0 || my >= h)
+					continue;
 			}
 
 			int c = mx + my * w;
@@ -388,7 +395,8 @@ void CRenderTools::RenderTilemap(CTile *pTiles,
 					Graphics()->QuadsDrawTL(&QuadItem, 1);
 				}
 			}
-			x += pTiles[c].m_Skip;
+			if(!pMapPath && !pMapChunk && x >= 0 && x < w)
+				x += pTiles[c].m_Skip;
 		}
 
 	Graphics()->QuadsEnd();

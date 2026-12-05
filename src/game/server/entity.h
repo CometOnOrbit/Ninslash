@@ -30,6 +30,7 @@ struct CAttackSource;
   public:                                                                                                              \
 	void *operator new(size_t Size, int id);                                                                           \
 	void operator delete(void *p);                                                                                     \
+	void operator delete(void *p, int id);                                                                             \
                                                                                                                        \
   private:
 
@@ -52,6 +53,11 @@ struct CAttackSource;
 		/*dbg_msg("pool", "-- %s %d", #POOLTYPE, id);*/                                                                \
 		ms_PoolUsed##POOLTYPE[id] = 0;                                                                                 \
 		mem_zero(ms_PoolData##POOLTYPE[id], sizeof(POOLTYPE));                                                         \
+	}                                                                                                                  \
+	void POOLTYPE::operator delete(void *p, int id)                                                                    \
+	{                                                                                                                  \
+		(void)id;                                                                                                      \
+		POOLTYPE::operator delete(p);                                                                                  \
 	}
 
 /*
@@ -109,6 +115,7 @@ class CEntity
 			back to it's starting state or perhaps destroys it.
 	*/
 	virtual void Reset() {}
+	virtual void SurvivalReset() {}
 
 	/*
 		Function: tick

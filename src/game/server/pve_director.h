@@ -231,6 +231,7 @@ class CPveDirector
 	void OnEnemyKilled(const CAttackSource &Source, vec2 Pos, CEntity *pTarget = 0);
 	void OnDroidKilled(CDroid *pDroid, const CAttackSource &Source);
 	void ClearTargetStatus(CEntity *pTarget);
+	void OnEntityRemoved(CEntity *pEntity);
 	void OnDroneDestroyed(class CPveDrone *pDrone);
 	void OnMeleeAttack(const CAttackSource &Source, vec2 Pos, int Damage);
 	void OnObjectiveComplete();

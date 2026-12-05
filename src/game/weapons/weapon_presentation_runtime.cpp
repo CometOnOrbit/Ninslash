@@ -61,6 +61,8 @@ void *Allocate(void *, void *pPointer, size_t OldSize, size_t NewSize)
 	{
 		free(pPointer);
 		gs_MemoryUsed -= (int)OldSize;
+		if(gs_MemoryUsed < 0)
+			gs_MemoryUsed = 0;
 		return 0;
 	}
 	const long long Total = (long long)gs_MemoryUsed - (long long)OldSize + (long long)NewSize;

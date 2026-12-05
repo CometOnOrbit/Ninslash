@@ -63,6 +63,7 @@ class CAI
 
 	class CPlayer *m_pTargetPlayer;
 	bool m_VisionSuppressed;
+	int m_VisionSuppressedUntilTick;
 
 	int m_MoveReactTime;
 
@@ -248,6 +249,7 @@ class CAI
 	// Vision grenades are server-authoritative. While suppressed, the AI must
 	// not reacquire a target or send an attack input every reaction tick.
 	void SetVisionSuppressed(bool Suppressed);
+	void SuppressVisionUntil(int EndTick);
 
 	bool SeekBombArea();
 

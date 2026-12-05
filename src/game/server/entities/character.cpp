@@ -498,37 +498,43 @@ bool CCharacter::GiveWeapon(CWeapon *pWeapon)
 	// and all non-firearm items remain available. Enemies keep their loadout.
 	if(!m_IsBot && ChallengeVariantEnabled(g_Config.m_SvChallengeVariants, CHALLENGE_ONLY_MELEE) &&
 	   IsFirearmWeapon(pWeapon))
+	{
+		pWeapon->Clear();
 		return false;
+	}
 
-	if(m_WeaponSlot < 0 || m_WeaponSlot > NUM_SLOTS)
+	if(m_WeaponSlot < 0 || m_WeaponSlot >= NUM_SLOTS)
+	{
+		pWeapon->Clear();
 		return false;
+	}
 
-	if(m_apWeapon[m_WeaponSlot])
+	int TargetSlot = !m_apWeapon[m_WeaponSlot] ? m_WeaponSlot : -1;
+	if(TargetSlot < 0)
 	{
 		for(int i = 0; i < NUM_SLOTS; i++)
 		{
 			if(!m_apWeapon[i])
 			{
-				m_apWeapon[i] = pWeapon;
-				pWeapon->OnPlayerPick();
-
-				if(m_IsBot && GameServer()->m_pController->IsCoop())
-					pWeapon->m_InfiniteAmmo = true;
-
-				// SendInventory();
-				return true;
+				TargetSlot = i;
+				break;
 			}
 		}
+	}
+
+	if(TargetSlot < 0)
+	{
+		pWeapon->Clear();
 		return false;
 	}
 
-	m_apWeapon[m_WeaponSlot] = pWeapon;
+	m_apWeapon[TargetSlot] = pWeapon;
+	pWeapon->SetOwner(CoreIndex());
 	pWeapon->OnPlayerPick();
 
 	if(m_IsBot && GameServer()->m_pController->IsCoop())
 		pWeapon->m_InfiniteAmmo = true;
 
-	// SendInventory();
 	return true;
 }
 
@@ -537,7 +543,7 @@ int CCharacter::GetWeaponPowerLevel(int WeaponSlot)
 	if(WeaponSlot < 0)
 		WeaponSlot = m_WeaponSlot;
 
-	if(WeaponSlot < 0 || WeaponSlot > NUM_SLOTS)
+	if(WeaponSlot < 0 || WeaponSlot >= NUM_SLOTS)
 		return 0;
 
 	if(!m_apWeapon[WeaponSlot])
@@ -1019,11 +1025,12 @@ bool CCharacter::PickWeapon(CWeapon *pWeapon)
 					Weapons += 1.0f;
 					WeaponLevel += m_apWeapon[i]->GetWeaponSpec().m_Level;
 				}
+			}
 
-				if(Weapons > 1.0f)
-					WeaponLevel /= Weapons;
-
-				if(pWeapon->GetWeaponSpec().m_Level < WeaponLevel && Weapons > 0.0f &&
+			if(Weapons > 0.0f)
+			{
+				WeaponLevel /= Weapons;
+				if(pWeapon->GetWeaponSpec().m_Level < WeaponLevel &&
 				   pWeapon->GetWeaponSpec().m_Level <= pWeapon->GetWeaponProfile().m_Definition.m_MaxLevel)
 					Valid = false;
 			}
@@ -1784,7 +1791,7 @@ void CCharacter::UseKit(int Kit, vec2 Pos)
 
 void CCharacter::SelectItem(int Item)
 {
-	if(m_aItem[Item] <= 0)
+	if(Item < 0 || Item >= NUM_PLAYERITEMS || m_aItem[Item] <= 0)
 		return;
 
 	if(Item == PLAYERITEM_RAGE && m_aStatus[STATUS_DASH] <= 0)
@@ -1865,16 +1872,6 @@ bool CCharacter::GiveBuff(int Item)
 
 void CCharacter::GiveRandomBuff()
 {
-	// disabled
-	return;
-
-	int Buff = -1;
-
-	while(Buff < 0 || Buff == PLAYERITEM_FILL || Buff == PLAYERITEM_LANDMINE || Buff == PLAYERITEM_ELECTROMINE ||
-		  (Buff == PLAYERITEM_FUEL && g_Config.m_SvUnlimitedTurbo))
-		Buff = rand() % NUM_PLAYERITEMS;
-
-	GiveBuff(Buff);
 }
 
 int CCharacter::GetMask()
@@ -2123,57 +2120,55 @@ void CCharacter::Tick()
 	if(m_AcidTimer > 0)
 		m_AcidTimer--;
 
-	if(m_Core.m_KickDamage >= 0 && m_Core.m_KickDamage < MAX_CHARACTERS)
-	{
-		GameServer()->CreateSound(m_Pos, SOUND_KICKHIT);
-	}
-
 	if(m_CryTimer > 0)
 		m_CryTimer--;
 
-	// handle death-tiles
-	if(GameServer()->Collision()->GetCollisionAt(m_Pos.x + m_ProximityRadius / 3.f,
-												 m_Pos.y - m_ProximityRadius / 3.f - 24) &
-		   CCollision::COLFLAG_DEATH ||
-	   GameServer()->Collision()->GetCollisionAt(m_Pos.x + m_ProximityRadius / 3.f, m_Pos.y + m_ProximityRadius / 3.f) &
-		   CCollision::COLFLAG_DEATH ||
-	   GameServer()->Collision()->GetCollisionAt(m_Pos.x - m_ProximityRadius / 3.f,
-												 m_Pos.y - m_ProximityRadius / 3.f - 24) &
-		   CCollision::COLFLAG_DEATH ||
-	   GameServer()->Collision()->GetCollisionAt(m_Pos.x - m_ProximityRadius / 3.f, m_Pos.y + m_ProximityRadius / 3.f) &
-		   CCollision::COLFLAG_DEATH)
+	// handle death and insta-death tiles in one 4-corner query
 	{
-		m_DeathTileTimer = 10;
-		TakeDeathtileDamage();
-	}
+		const float OffX = m_ProximityRadius / 3.f;
+		const float TopY = m_Pos.y - OffX - 24.0f;
+		const float BotY = m_Pos.y + OffX;
+		const int CornerFlags =
+			GameServer()->Collision()->GetCollisionAt(m_Pos.x + OffX, TopY) |
+			GameServer()->Collision()->GetCollisionAt(m_Pos.x + OffX, BotY) |
+			GameServer()->Collision()->GetCollisionAt(m_Pos.x - OffX, TopY) |
+			GameServer()->Collision()->GetCollisionAt(m_Pos.x - OffX, BotY);
 
-	// handle insta death-tiles
-	if(GameServer()->Collision()->GetCollisionAt(m_Pos.x + m_ProximityRadius / 3.f,
-												 m_Pos.y - m_ProximityRadius / 3.f - 24) &
-		   CCollision::COLFLAG_INSTADEATH ||
-	   GameServer()->Collision()->GetCollisionAt(m_Pos.x + m_ProximityRadius / 3.f, m_Pos.y + m_ProximityRadius / 3.f) &
-		   CCollision::COLFLAG_INSTADEATH ||
-	   GameServer()->Collision()->GetCollisionAt(m_Pos.x - m_ProximityRadius / 3.f,
-												 m_Pos.y - m_ProximityRadius / 3.f - 24) &
-		   CCollision::COLFLAG_INSTADEATH ||
-	   GameServer()->Collision()->GetCollisionAt(m_Pos.x - m_ProximityRadius / 3.f, m_Pos.y + m_ProximityRadius / 3.f) &
-		   CCollision::COLFLAG_INSTADEATH)
-	{
-		Die(CAttackSource::World(DEATHTYPE_SPIKE, GetCID()));
+		if(CornerFlags & CCollision::COLFLAG_DEATH)
+		{
+			m_DeathTileTimer = 10;
+			TakeDeathtileDamage();
+			if(!m_Alive)
+				return;
+		}
+
+		if(CornerFlags & CCollision::COLFLAG_INSTADEATH)
+		{
+			Die(CAttackSource::World(DEATHTYPE_SPIKE, GetCID()));
+			return;
+		}
 	}
 
 	// leaving gamelayer (ignore going right)
 	if(GameLayerClipped(vec2(min(0.0f, m_Pos.x), m_Pos.y)))
+	{
 		Die(CAttackSource::World(DEATHTYPE_SPIKE, GetCID()));
+		return;
+	}
 
 	// delayed death ray
 	if(m_DeathrayTick > 0 && m_DeathrayTick <= Server()->Tick())
+	{
 		TakeDeathrayDamage();
+		if(!m_Alive)
+			return;
+	}
 
 	if(m_DelayedKill)
 	{
 		Die(CAttackSource::World(WEAPON_WORLD, GetCID()));
 		m_LatestHitVel = vec2(0, 0);
+		return;
 	}
 
 	if(m_DeathTileTimer > 0)
@@ -2665,20 +2660,11 @@ bool CCharacter::TakeDamage(const CAttackSource &Source, int Dmg, vec2 Force, ve
 		Dmg = GameServer()->m_pPveDirector->ModifyDamage(Source, m_IsBot ? -2 : GetCID(), Dmg, this);
 
 	if(CoreIndex() >= 0 && From == CoreIndex())
-	{
-		if(GameServer()->m_pController->IsCoop())
-			Dmg = max(1, Dmg / 4);
-		else
-			Dmg = max(1, Dmg / 4);
-	}
+		Dmg = max(1, Dmg / 4);
 
 	if(From >= 0)
 		m_DamagedByPlayer = true;
 	GameServer()->DispatchChallengeEvent(EChallengeScriptEvent::Damage, GetCID(), Dmg);
-
-	// disable self damage if weapon is forced
-	// if (g_Config.m_SvForceWeapon && From == GetCID())
-	//	return false;
 
 	m_DamageTaken++;
 
@@ -2693,20 +2679,15 @@ bool CCharacter::TakeDamage(const CAttackSource &Source, int Dmg, vec2 Force, ve
 	// create healthmod indicator
 	if(m_ShieldHealth <= 0)
 	{
-		// if (Type == DAMAGETYPE_NORMAL)
 		if(Flame == 0.0f && Electro == 0.0f &&
 		   !(Source.m_Kind == EAttackSourceKind::World && Source.m_Type == WEAPON_ACID) &&
 		   !(SourceBehavior & WEAPON_BEHAVIOR_ELECTROWALL))
 		{
-			if(Server()->Tick() < m_DamageTakenTick + 25)
-				GameServer()->CreateDamageInd(
-					DmgPos, GetAngle(-Force), Dmg * (m_Type == CCharacter::ROBOT ? -1 : 1), CoreIndex());
-			else
-			{
+			if(Server()->Tick() >= m_DamageTakenTick + 25)
 				m_DamageTaken = 0;
-				GameServer()->CreateDamageInd(
-					DmgPos, GetAngle(-Force), Dmg * (m_Type == CCharacter::ROBOT ? -1 : 1), CoreIndex());
-			}
+
+			GameServer()->CreateDamageInd(
+				DmgPos, GetAngle(-Force), Dmg * (m_Type == CCharacter::ROBOT ? -1 : 1), CoreIndex());
 
 			if(m_Type == CCharacter::ROBOT && m_DamageSoundTimer <= 0)
 				GameServer()->CreateBuildingHit(DmgPos);
@@ -2806,15 +2787,6 @@ bool CCharacter::TakeDamage(const CAttackSource &Source, int Dmg, vec2 Force, ve
 		{
 			m_DamageSoundTimer = 2;
 			pFromPlayer->m_InterestPoints += Dmg * 5;
-
-			int64 Mask = CmaskOne(From);
-			for(int i = 0; i < MAX_CLIENTS; i++)
-			{
-				if(GameServer()->m_apPlayers[i] && GameServer()->m_apPlayers[i]->GetTeam() == TEAM_SPECTATORS &&
-				   GameServer()->m_apPlayers[i]->m_SpectatorID == From)
-					Mask |= CmaskOne(i);
-			}
-			// GameServer()->CreateSound(GameServer()->m_apPlayers[From]->m_ViewPos, SOUND_HIT, Mask);
 		}
 	}
 
@@ -2931,17 +2903,8 @@ void CCharacter::TakeDeathtileDamage()
 	m_LatestHitVel = GetVel();
 
 	// create healthmod indicator
-	if(Server()->Tick() < m_DamageTakenTick + 25)
-	{
-		// make sure that the damage indicators doesn't group together
-		GameServer()->CreateDamageInd(
-			m_Pos, GetAngle(normalize(vec2(frandom() - 0.5f, frandom() - 0.5f))), 3, CoreIndex());
-	}
-	else
-	{
-		GameServer()->CreateDamageInd(
-			m_Pos, GetAngle(normalize(vec2(frandom() - 0.5f, frandom() - 0.5f))), 3, CoreIndex());
-	}
+	GameServer()->CreateDamageInd(
+		m_Pos, GetAngle(normalize(vec2(frandom() - 0.5f, frandom() - 0.5f))), 3, CoreIndex());
 
 	m_HiddenHealth -= 10;
 

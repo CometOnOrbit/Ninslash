@@ -4,7 +4,7 @@
 #include "content_collection.h"
 #include "content_manifest.h"
 
-#include <memory>
+#include <vector>
 
 class CContentPackageIndex
 {
@@ -23,14 +23,13 @@ class CContentPackageIndex
 	};
 
   private:
-	std::unique_ptr<CEntry[]> m_pEntries;
-	int m_EntryCount;
+	std::vector<CEntry> m_vEntries;
 
   public:
 	CContentPackageIndex();
 	bool Scan(const char *pWorkshopRoot, const char *pProtocol, char *pError, int ErrorSize);
-	int Count() const { return m_EntryCount; }
-	const CEntry *Get(int Index) const { return Index >= 0 && Index < m_EntryCount ? &m_pEntries[Index] : 0; }
+	int Count() const { return (int)m_vEntries.size(); }
+	const CEntry *Get(int Index) const { return Index >= 0 && Index < (int)m_vEntries.size() ? &m_vEntries[Index] : 0; }
 	const CEntry *Find(const char *pPublishedFileID) const;
 	bool AddRecursive(CContentCollection *pCollection,
 					  const char *pPublishedFileID,

@@ -54,7 +54,7 @@ void CAutoMapper::Load(const char *pTileName)
 			}
 			else
 			{
-				if(!str_comp_num(pLine, "Index", 5))
+				if(!str_comp_num(pLine, "Index", 5) && pCurrentConf)
 				{
 					// new index
 					int ID = 0;
@@ -97,7 +97,7 @@ void CAutoMapper::Load(const char *pTileName)
 				else if(!str_comp_num(pLine, "Pos", 3) && pCurrentIndex)
 				{
 					int x = 0, y = 0;
-					char aValue[128];
+					char aValue[128] = "";
 					int Value = CPosRule::EMPTY;
 					bool IndexValue = false;
 
