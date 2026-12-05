@@ -94,6 +94,7 @@ class CPveRoguelite : public CComponent
 	bool m_TutorialChapterPending;
 	int m_TutorialPendingChapter;
 	int m_TutorialPendingMask;
+	float m_LeftHudBottomY;
 
 	CPveResearchMask ParseResearchMask() const;
 	void StoreResearchMask(CPveResearchMask Mask);
@@ -159,6 +160,7 @@ class CPveRoguelite : public CComponent
 		return m_ChoiceActive || m_ContractVoteActive || m_InvasionRetryVoteActive || m_InvasionRetryResultActive;
 	}
 	bool DroneWheelActive() const { return m_DroneWheelActive; }
+	float LeftHudBottomY() const { return m_LeftHudBottomY; }
 	void OnGameOver();
 
 	// World drones must paint with players/droids (before the light pass), not with HUD overlays.

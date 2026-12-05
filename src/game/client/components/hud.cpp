@@ -252,59 +252,69 @@ void CHud::RenderGameTimer()
 {
 	if(!g_Config.m_ClShowhudTimer)
 		return;
-	float Half = 300.0f * Graphics()->ScreenAspect() / 2.0f;
+	const float Half = 300.0f * Graphics()->ScreenAspect() / 2.0f;
+	const bool SuddenDeath = (m_pClient->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_SUDDENDEATH) != 0;
+	const bool Survival = m_pClient->Survival();
+	if(SuddenDeath && !Survival)
+		return;
 
-	if(!(m_pClient->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_SUDDENDEATH))
+	char aTimeBuf[32] = "";
+	vec4 TimeColor = CMenus::ThemeText();
+	if(!SuddenDeath)
 	{
-		char Buf[32];
 		int Time = 0;
 		if(m_pClient->m_Snap.m_pGameInfoObj->m_TimeLimit && !m_pClient->m_Snap.m_pGameInfoObj->m_WarmupTimer)
 		{
 			Time = m_pClient->m_Snap.m_pGameInfoObj->m_TimeLimit * 60 -
 				   ((Client()->GameTick() - m_pClient->m_Snap.m_pGameInfoObj->m_RoundStartTick) /
 					Client()->GameTickSpeed());
-
 			if(m_pClient->m_Snap.m_pGameInfoObj->m_GameStateFlags & GAMESTATEFLAG_GAMEOVER)
 				Time = 0;
 		}
 		else
+		{
 			Time =
 				(Client()->GameTick() - m_pClient->m_Snap.m_pGameInfoObj->m_RoundStartTick) / Client()->GameTickSpeed();
-
+		}
 		if(Time < 0)
 			Time = 0;
 
-		str_format(Buf, sizeof(Buf), "%d:%02d", Time / 60, Time % 60);
-		float FontSize = 10.0f;
-		float w = TextRender()->TextWidth(0, FontSize, Buf, -1);
-		// last 60 sec red, last 10 sec blink
+		str_format(aTimeBuf, sizeof(aTimeBuf), "%d:%02d", Time / 60, Time % 60);
 		if(m_pClient->m_Snap.m_pGameInfoObj->m_TimeLimit && Time <= 60 &&
 		   !m_pClient->m_Snap.m_pGameInfoObj->m_WarmupTimer)
 		{
 			const float Seconds = (float)(time_get() / (double)time_freq());
-			float Alpha = Time <= 10 ? 0.72f + 0.28f * (0.5f + 0.5f * sinf(Seconds * 6.2831853f)) : 1.0f;
-			vec4 Danger = CMenus::ThemeDanger();
-			TextRender()->TextColor(Danger.r, Danger.g, Danger.b, Alpha);
+			const float Alpha = Time <= 10 ? 0.72f + 0.28f * (0.5f + 0.5f * sinf(Seconds * 6.2831853f)) : 1.0f;
+			const vec4 Danger = CMenus::ThemeDanger();
+			TimeColor = vec4(Danger.r, Danger.g, Danger.b, Alpha);
 		}
-		else
-		{
-			vec4 Accent = CMenus::ThemeAccent();
-			TextRender()->TextColor(Accent.r, Accent.g, Accent.b, 1.0f);
-		}
-		TextRender()->Text(0, Half - w / 2, 2, FontSize, Buf, -1);
-		TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
 	}
 
-	// survival mode text
-	if(m_pClient->Survival())
+	const float TimeFont = 9.5f;
+	const float SubFont = 5.2f;
+	const char *pSurvivalText = Survival ? Localize("Survival mode") : "";
+	const float TimeW = SuddenDeath ? 0.0f : TextRender()->TextWidth(0, TimeFont, aTimeBuf, -1);
+	const float SubW = Survival ? TextRender()->TextWidth(0, SubFont, pSurvivalText, -1) : 0.0f;
+	const float PillW = max(46.0f, max(TimeW, SubW) + 18.0f);
+	const float PillH = (!SuddenDeath && Survival) ? 23.0f : 15.5f;
+	const vec4 Panel = CMenus::ThemeBgPanel();
+	const vec4 Accent = CMenus::ThemeAccent();
+	CUIRect Pill = {Half - PillW * 0.5f, 3.5f, PillW, PillH};
+	RenderTools()->DrawUIRect(&Pill, vec4(Panel.r, Panel.g, Panel.b, 0.84f), CUI::CORNER_ALL, 5.0f);
+	CUIRect TopBar = {Pill.x + 6.0f, Pill.y, Pill.w - 12.0f, 1.4f};
+	RenderTools()->DrawUIRect(&TopBar, vec4(Accent.r, Accent.g, Accent.b, 0.75f), CUI::CORNER_ALL, 0.7f);
+
+	if(!SuddenDeath)
 	{
-		TextRender()->TextColor(1.0f, 1.0f, 0.0f, 1.0f);
-		const char *pText = Localize("Survival mode");
-		float FontSize = 7.0f;
-		float w = TextRender()->TextWidth(0, FontSize, pText, -1);
-		TextRender()->Text(0, 150.0f * Graphics()->ScreenAspect() + -w / 2.0f, 12.0f, FontSize, pText, -1);
-		TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
+		TextRender()->TextColor(TimeColor.r, TimeColor.g, TimeColor.b, TimeColor.a);
+		TextRender()->Text(0, Half - TimeW * 0.5f, Pill.y + 1.8f, TimeFont, aTimeBuf, -1);
 	}
+	if(Survival)
+	{
+		TextRender()->TextColor(0.96f, 0.76f, 0.32f, 0.96f);
+		TextRender()->Text(0, Half - SubW * 0.5f, Pill.y + (SuddenDeath ? 4.0f : 14.0f), SubFont, pSurvivalText, -1);
+	}
+	TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 void CHud::RenderRaceTimer()
@@ -406,45 +416,41 @@ void CHud::RenderObjective()
 			aMeta, sizeof(aMeta), "%s %d · %s", Localize("Level"), Level, Localize(GetThemeDisplayName(ThemeGap)));
 		str_copy(aQuest, Localize("Stand by"), sizeof(aQuest));
 
-		const float MetaSize = 5.0f;
-		const float QuestSize = 7.0f;
+		const float MetaSize = 5.4f;
+		const float QuestSize = 7.4f;
 		float NaturalTextWidth = TextRender()->TextWidth(0, MetaSize, aMeta, -1);
 		NaturalTextWidth = max(NaturalTextWidth, TextRender()->TextWidth(0, QuestSize, aQuest, -1));
-		const float MaxCardWidth = min(112.0f, m_Width * 0.24f);
-		const float CardWidth = clamp(NaturalTextWidth + 18.0f, 72.0f, MaxCardWidth);
-		const float CardHeight = 27.0f;
+		const float Margin = HudLayout::SafeMargin(m_Width);
+		const float MaxCardWidth = min(148.0f, m_Width * 0.30f);
+		const float CardWidth = clamp(NaturalTextWidth + 18.0f, 84.0f, MaxCardWidth);
+		const float CardHeight = 28.0f;
 		const float ObjectiveAge = m_ObjectiveTransitionStart
 									   ? (float)((time_get() - m_ObjectiveTransitionStart) / (double)time_freq())
 									   : 1.0f;
 		const float ObjectiveIn = clamp(ObjectiveAge / 0.22f, 0.0f, 1.0f);
 		const float ObjectiveEased = 1.0f - (1.0f - ObjectiveIn) * (1.0f - ObjectiveIn) * (1.0f - ObjectiveIn);
-		const float CardRight = m_Width - 6.0f + (1.0f - ObjectiveEased) * 10.0f;
-		CUIRect Shadow = {CardRight - CardWidth + 1.2f, HudLayout::ObjectiveTop + 1.2f, CardWidth, CardHeight};
+		const float CardRight = m_Width - Margin + (1.0f - ObjectiveEased) * 10.0f;
+		CUIRect Shadow = {CardRight - CardWidth + 1.0f, HudLayout::ObjectiveTop + 1.2f, CardWidth, CardHeight};
 		CUIRect Card = {CardRight - CardWidth, HudLayout::ObjectiveTop, CardWidth, CardHeight};
 		const vec4 Panel = CMenus::ThemeBgPanel();
-		const vec4 Inset = CMenus::ThemeBgInset();
 		const vec4 Accent = CMenus::ThemeAccent();
 		const vec4 AccentDim = CMenus::ThemeAccentDim();
 		const vec4 Text = CMenus::ThemeText();
-		RenderTools()->DrawUIRect(&Shadow, vec4(0, 0, 0, 0.32f), CUI::CORNER_ALL, 6.0f);
-		RenderTools()->DrawUIRect(&Card, vec4(Panel.r, Panel.g, Panel.b, 0.90f), CUI::CORNER_ALL, 6.0f);
-		CUIRect CardInset = {Card.x + 3.0f, Card.y + 3.0f, Card.w - 6.0f, Card.h - 6.0f};
-		RenderTools()->DrawUIRect(&CardInset, vec4(Inset.r, Inset.g, Inset.b, 0.32f), CUI::CORNER_ALL, 4.0f);
-		CUIRect Edge = {Card.x, Card.y + 6.0f, 2.0f, Card.h - 12.0f};
-		RenderTools()->DrawUIRect(&Edge, vec4(Accent.r, Accent.g, Accent.b, 0.92f), CUI::CORNER_ALL, 1.0f);
-		const float TextRight = Card.x + Card.w - 7.0f;
+		RenderTools()->DrawUIRect(&Shadow, vec4(0, 0, 0, 0.32f), CUI::CORNER_ALL, 5.0f);
+		RenderTools()->DrawUIRect(&Card, vec4(Panel.r, Panel.g, Panel.b, 0.88f), CUI::CORNER_ALL, 5.0f);
+		CUIRect Edge = {Card.x, Card.y + 4.5f, 2.2f, Card.h - 9.0f};
+		RenderTools()->DrawUIRect(&Edge, vec4(Accent.r, Accent.g, Accent.b, 0.95f), CUI::CORNER_ALL, 1.0f);
 		const float TextLeft = Card.x + 8.0f;
-		const float MaxTextWidth = TextRight - TextLeft;
-		auto DrawRight = [&](float Y, float FontSize, float MinFontSize, const char *pText, vec4 Color)
+		const float MaxTextWidth = Card.w - 14.0f;
+		auto DrawLeft = [&](float Y, float FontSize, float MinFontSize, const char *pText, vec4 Color)
 		{
 			while(FontSize > MinFontSize && TextRender()->TextWidth(0, FontSize, pText, -1) > MaxTextWidth)
 				FontSize -= 0.25f;
-			const float Width = TextRender()->TextWidth(0, FontSize, pText, -1);
 			TextRender()->TextColor(Color.r, Color.g, Color.b, 1.0f);
-			TextRender()->Text(0, max(TextLeft, TextRight - Width), Y, FontSize, pText, -1);
+			TextRender()->Text(0, TextLeft, Y, FontSize, pText, MaxTextWidth);
 		};
-		DrawRight(Card.y + 5.0f, MetaSize, 4.0f, aMeta, AccentDim);
-		DrawRight(Card.y + 13.0f, QuestSize, 5.0f, aQuest, Text);
+		DrawLeft(Card.y + 4.5f, MetaSize, 4.5f, aMeta, AccentDim);
+		DrawLeft(Card.y + 13.5f, QuestSize, 5.5f, aQuest, Text);
 		TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
 		return;
 	}
@@ -555,56 +561,52 @@ void CHud::RenderObjective()
 			str_copy(aProgress, aDetail, sizeof(aProgress));
 	}
 
-	const float MetaSize = 5.0f;
-	const float QuestSize = 7.0f;
-	const float ProgressSize = 5.5f;
+	const float MetaSize = 5.4f;
+	const float QuestSize = 7.4f;
+	const float ProgressSize = 5.8f;
 	float NaturalTextWidth = TextRender()->TextWidth(0, MetaSize, aMeta, -1);
 	NaturalTextWidth = max(NaturalTextWidth, TextRender()->TextWidth(0, QuestSize, aQuest, -1));
 	if(aProgress[0])
 		NaturalTextWidth = max(NaturalTextWidth, TextRender()->TextWidth(0, ProgressSize, aProgress, -1));
 
-	const float MaxCardWidth = min(112.0f, m_Width * 0.24f);
-	const float CardWidth = clamp(NaturalTextWidth + 18.0f, 72.0f, MaxCardWidth);
-	const float CardHeight = aProgress[0] ? 35.0f : 27.0f;
+	const float Margin = HudLayout::SafeMargin(m_Width);
+	const float MaxCardWidth = min(148.0f, m_Width * 0.30f);
+	const float CardWidth = clamp(NaturalTextWidth + 18.0f, 84.0f, MaxCardWidth);
+	const float CardHeight = aProgress[0] ? 37.5f : 28.0f;
 	const float ObjectiveAge =
 		m_ObjectiveTransitionStart ? (float)((time_get() - m_ObjectiveTransitionStart) / (double)time_freq()) : 1.0f;
 	const float ObjectiveIn = clamp(ObjectiveAge / 0.22f, 0.0f, 1.0f);
 	const float ObjectiveEased = 1.0f - (1.0f - ObjectiveIn) * (1.0f - ObjectiveIn) * (1.0f - ObjectiveIn);
-	const float CardRight = m_Width - 6.0f + (1.0f - ObjectiveEased) * 10.0f;
-	CUIRect Shadow = {CardRight - CardWidth + 1.2f, HudLayout::ObjectiveTop + 1.2f, CardWidth, CardHeight};
+	const float CardRight = m_Width - Margin + (1.0f - ObjectiveEased) * 10.0f;
+	CUIRect Shadow = {CardRight - CardWidth + 1.0f, HudLayout::ObjectiveTop + 1.2f, CardWidth, CardHeight};
 	CUIRect Card = {CardRight - CardWidth, HudLayout::ObjectiveTop, CardWidth, CardHeight};
 	const vec4 Panel = CMenus::ThemeBgPanel();
-	const vec4 Inset = CMenus::ThemeBgInset();
 	const vec4 Accent = CMenus::ThemeAccent();
 	const vec4 AccentDim = CMenus::ThemeAccentDim();
 	const vec4 Text = CMenus::ThemeText();
-	RenderTools()->DrawUIRect(&Shadow, vec4(0, 0, 0, 0.32f), CUI::CORNER_ALL, 6.0f);
-	RenderTools()->DrawUIRect(&Card, vec4(Panel.r, Panel.g, Panel.b, 0.90f), CUI::CORNER_ALL, 6.0f);
-	CUIRect CardInset = {Card.x + 3.0f, Card.y + 3.0f, Card.w - 6.0f, Card.h - 6.0f};
-	RenderTools()->DrawUIRect(&CardInset, vec4(Inset.r, Inset.g, Inset.b, 0.32f), CUI::CORNER_ALL, 4.0f);
-	CUIRect Edge = {Card.x, Card.y + 6.0f, 2.0f, Card.h - 12.0f};
-	RenderTools()->DrawUIRect(&Edge, vec4(Accent.r, Accent.g, Accent.b, 0.92f), CUI::CORNER_ALL, 1.0f);
+	RenderTools()->DrawUIRect(&Shadow, vec4(0, 0, 0, 0.32f), CUI::CORNER_ALL, 5.0f);
+	RenderTools()->DrawUIRect(&Card, vec4(Panel.r, Panel.g, Panel.b, 0.88f), CUI::CORNER_ALL, 5.0f);
+	CUIRect Edge = {Card.x, Card.y + 4.5f, 2.2f, Card.h - 9.0f};
+	RenderTools()->DrawUIRect(&Edge, vec4(Accent.r, Accent.g, Accent.b, 0.95f), CUI::CORNER_ALL, 1.0f);
 
-	const float TextRight = Card.x + Card.w - 7.0f;
 	const float TextLeft = Card.x + 8.0f;
-	const float MaxTextWidth = TextRight - TextLeft;
-	auto DrawRight = [&](float Y, float FontSize, float MinFontSize, const char *pText, vec4 Color)
+	const float MaxTextWidth = Card.w - 14.0f;
+	auto DrawLeft = [&](float Y, float FontSize, float MinFontSize, const char *pText, vec4 Color)
 	{
 		while(FontSize > MinFontSize && TextRender()->TextWidth(0, FontSize, pText, -1) > MaxTextWidth)
 			FontSize -= 0.25f;
-		const float Width = TextRender()->TextWidth(0, FontSize, pText, -1);
 		TextRender()->TextColor(Color.r, Color.g, Color.b, 1.0f);
-		TextRender()->Text(0, max(TextLeft, TextRight - Width), Y, FontSize, pText, -1);
+		TextRender()->Text(0, TextLeft, Y, FontSize, pText, MaxTextWidth);
 	};
 
-	DrawRight(Card.y + 5.0f, MetaSize, 4.0f, aMeta, AccentDim);
-	DrawRight(Card.y + 13.0f, QuestSize, 5.0f, aQuest, Text);
+	DrawLeft(Card.y + 4.5f, MetaSize, 4.5f, aMeta, AccentDim);
+	DrawLeft(Card.y + 13.5f, QuestSize, 5.5f, aQuest, Text);
 	if(aProgress[0])
-		DrawRight(Card.y + 24.0f,
-				  ProgressSize,
-				  4.0f,
-				  aProgress,
-				  Quest == QUEST_REACHDOOR && m_pClient->SurvivalAcid() ? Accent : Text);
+		DrawLeft(Card.y + 25.5f,
+				 ProgressSize,
+				 4.5f,
+				 aProgress,
+				 Quest == QUEST_REACHDOOR && m_pClient->SurvivalAcid() ? vec4(0.96f, 0.74f, 0.28f, 1.0f) : Accent);
 	TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
@@ -613,20 +615,20 @@ void CHud::RenderPveEnvironment()
 	if(m_pClient->PveEnvironmentBiome() != PVE_BIOME_BLUE_PLANET || !g_Config.m_ClShowhud)
 		return;
 	const char *pEnvironment = "Tide: Calm";
-	vec4 Accent(0.35f, 0.95f, 1.0f, 1.0f);
+	vec4 Accent = CMenus::ThemeAccent();
 	switch(m_pClient->PveEnvironmentPhase())
 	{
 		case PVE_ENV_PHASE_WARNING:
 			pEnvironment = "Tide: Warning";
-			Accent = vec4(1.0f, 0.78f, 0.25f, 1.0f);
+			Accent = vec4(0.96f, 0.74f, 0.26f, 1.0f);
 			break;
 		case PVE_ENV_PHASE_DARK:
 			pEnvironment = "Tide: Dark";
-			Accent = vec4(0.35f, 0.35f, 0.55f, 1.0f);
+			Accent = vec4(0.56f, 0.52f, 0.88f, 1.0f);
 			break;
 		case PVE_ENV_PHASE_RECOVERY:
 			pEnvironment = "Tide: Recovery";
-			Accent = vec4(0.55f, 0.9f, 1.0f, 1.0f);
+			Accent = vec4(0.45f, 0.88f, 0.98f, 1.0f);
 			break;
 		default: break;
 	}
@@ -634,14 +636,20 @@ void CHud::RenderPveEnvironment()
 		max(1, Client()->GameTickSpeed()));
 	char aText[96];
 	str_format(aText, sizeof(aText), "%s  %ds", Localize(pEnvironment), Seconds);
-	const float Width = min(170.0f, m_Width * 0.45f);
-	// The team-contract HUD occupies the left column at y=112..147.
-	CUIRect Panel = {6.0f, 151.0f, Width, 17.0f};
-	RenderTools()->DrawUIRect(&Panel, vec4(0.03f, 0.10f, 0.14f, 0.82f), CUI::CORNER_ALL, 4.0f);
-	CUIRect Edge = {Panel.x, Panel.y + 3.0f, 2.0f, Panel.h - 6.0f};
+	const float Margin = HudLayout::SafeMargin(m_Width);
+	const float LeftStackBottom = m_pClient->m_pPveRoguelite ? m_pClient->m_pPveRoguelite->LeftHudBottomY() : 0.0f;
+	const float TopY = LeftStackBottom > 0.0f ? (LeftStackBottom + 5.0f) : Margin;
+	const float TextW = TextRender()->TextWidth(0, 5.6f, aText, -1);
+	const float Width = clamp(TextW + 16.0f, 92.0f, min(168.0f, m_Width * 0.34f));
+	const vec4 Panel = CMenus::ThemeBgPanel();
+	CUIRect Card = {Margin, TopY, Width, 18.0f};
+	CUIRect Shadow = {Card.x + 1.0f, Card.y + 1.2f, Card.w, Card.h};
+	RenderTools()->DrawUIRect(&Shadow, vec4(0.0f, 0.0f, 0.0f, 0.30f), CUI::CORNER_ALL, 5.0f);
+	RenderTools()->DrawUIRect(&Card, vec4(Panel.r, Panel.g, Panel.b, 0.88f), CUI::CORNER_ALL, 5.0f);
+	CUIRect Edge = {Card.x, Card.y + 3.5f, 2.2f, Card.h - 7.0f};
 	RenderTools()->DrawUIRect(&Edge, Accent, CUI::CORNER_ALL, 1.0f);
 	TextRender()->TextColor(Accent.r, Accent.g, Accent.b, 1.0f);
-	TextRender()->Text(0, Panel.x + 7.0f, Panel.y + 4.0f, 5.0f, aText, -1);
+	TextRender()->Text(0, Card.x + 8.0f, Card.y + 4.2f, 5.6f, aText, -1);
 	TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
@@ -691,42 +699,64 @@ void CHud::RenderBossBar()
 	if(Matriarch)
 		for(int i = 0; i < 4; i++)
 			apPart[i] = Localize(s_apMatriarchPartName[i]);
+	const vec4 PanelCol = CMenus::ThemeBgPanel();
+	const vec4 InsetCol = CMenus::ThemeBgInset();
 	const vec4 Danger = CMenus::ThemeDanger();
 	const vec4 Text = CMenus::ThemeText();
-	const float W = min(220.0f, m_Width * 0.5f);
+	const float W = min(244.0f, m_Width * 0.52f);
+	const float H = Worm ? 23.0f : 35.0f;
 	const float X = (m_Width - W) * 0.5f;
-	// Below the centered objective announcement, not on top of it.
-	const float Y = 45.0f;
-	CUIRect Panel = {X, Y, W, 30.0f};
-	RenderTools()->DrawUIRect(&Panel, vec4(0.05f, 0.04f, 0.04f, 0.82f), CUI::CORNER_ALL, 4.0f);
+	const float Y = m_pClient->Survival() ? 30.0f : 23.0f;
+	CUIRect Shadow = {X + 1.0f, Y + 1.4f, W, H};
+	CUIRect Border = {X - 0.8f, Y - 0.8f, W + 1.6f, H + 1.6f};
+	CUIRect Panel = {X, Y, W, H};
+	RenderTools()->DrawUIRect(&Shadow, vec4(0.0f, 0.0f, 0.0f, 0.38f), CUI::CORNER_ALL, 5.5f);
+	RenderTools()->DrawUIRect(&Border, vec4(Danger.r, Danger.g, Danger.b, 0.45f), CUI::CORNER_ALL, 5.8f);
+	RenderTools()->DrawUIRect(&Panel, vec4(PanelCol.r, PanelCol.g, PanelCol.b, 0.92f), CUI::CORNER_ALL, 5.0f);
 
-	char aTitle[128];
 	char aPhase[32];
 	str_format(aPhase, sizeof(aPhase), Localize("Phase %d"), pStatus->m_Phase + 1);
-	str_format(aTitle, sizeof(aTitle), "%s · %s", pName, aPhase);
-	const float TitleW = TextRender()->TextWidth(0, 6.0f, aTitle, -1);
 	TextRender()->TextColor(Text.r, Text.g, Text.b, 1.0f);
-	TextRender()->Text(0, X + (W - TitleW) * 0.5f, Y + 2.5f, 6.0f, aTitle, -1);
+	TextRender()->Text(0, X + 8.0f, Y + 2.8f, 6.6f, pName, -1);
+	const float PhaseW = TextRender()->TextWidth(0, 5.2f, aPhase, -1) + 8.0f;
+	CUIRect PhasePill = {X + W - PhaseW - 7.0f, Y + 2.6f, PhaseW, 8.6f};
+	RenderTools()->DrawUIRect(&PhasePill, vec4(Danger.r, Danger.g, Danger.b, 0.22f), CUI::CORNER_ALL, 3.0f);
+	TextRender()->TextColor(1.0f, 0.76f, 0.76f, 1.0f);
+	TextRender()->Text(0, PhasePill.x + 4.0f, PhasePill.y + 1.1f, 5.2f, aPhase, -1);
 
-	CUIRect Bar = {X + 6.0f, Y + 11.0f, W - 12.0f, 6.0f};
-	RenderTools()->DrawUIRect(&Bar, vec4(0.0f, 0.0f, 0.0f, 0.6f), CUI::CORNER_ALL, 2.0f);
-	Bar.w *= clamp((float)pStatus->m_Health / pStatus->m_MaxHealth, 0.0f, 1.0f);
-	RenderTools()->DrawUIRect(&Bar, vec4(Danger.r, Danger.g, Danger.b, 0.95f), CUI::CORNER_ALL, 2.0f);
+	CUIRect BarWell = {X + 7.0f, Y + 12.8f, W - 14.0f, 6.8f};
+	RenderTools()->DrawUIRect(&BarWell, vec4(InsetCol.r * 0.5f, InsetCol.g * 0.5f, InsetCol.b * 0.5f, 0.88f), CUI::CORNER_ALL, 2.5f);
+	const float HpRatio = clamp((float)pStatus->m_Health / pStatus->m_MaxHealth, 0.0f, 1.0f);
+	if(HpRatio > 0.0f)
+	{
+		CUIRect BarFill = {BarWell.x + 0.6f, BarWell.y + 0.6f, max(0.0f, (BarWell.w - 1.2f) * HpRatio), BarWell.h - 1.2f};
+		RenderTools()->DrawUIRect(&BarFill, vec4(Danger.r, Danger.g, Danger.b, 0.96f), CUI::CORNER_ALL, 2.0f);
+		CUIRect Highlight = {BarFill.x + 0.5f, BarFill.y + 0.4f, max(0.0f, BarFill.w - 1.0f), 1.4f};
+		RenderTools()->DrawUIRect(&Highlight, vec4(1.0f, 0.88f, 0.88f, 0.25f), CUI::CORNER_ALL, 0.7f);
+	}
+	for(int Seg = 1; Seg < 4; ++Seg)
+	{
+		CUIRect Tick = {BarWell.x + BarWell.w * (Seg * 0.25f), BarWell.y + 1.0f, 0.6f, BarWell.h - 2.0f};
+		RenderTools()->DrawUIRect(&Tick, vec4(0.0f, 0.0f, 0.0f, 0.45f), 0, 0.0f);
+	}
 
 	const char *apName[4] = {apPart[0], apPart[1], apPart[2], apPart[3]};
 	const int aValue[4] = {pStatus->m_Part0, pStatus->m_Part1, pStatus->m_Part2, pStatus->m_Part3};
-	const float PipW = (W - 12.0f) / 4.0f;
+	const float PipW = (W - 14.0f) / 4.0f;
 	for(int i = 0; i < (Worm ? 0 : 4); i++)
 	{
-		const float PipX = X + 6.0f + PipW * i;
+		const float PipX = X + 7.0f + PipW * i;
 		const bool Broken = aValue[i] <= 0;
-		CUIRect Pip = {PipX + 1.0f, Y + 25.0f, PipW - 2.0f, 2.0f};
-		RenderTools()->DrawUIRect(&Pip, vec4(0.0f, 0.0f, 0.0f, 0.6f), CUI::CORNER_ALL, 1.0f);
-		Pip.w *= aValue[i] / 100.0f;
-		RenderTools()->DrawUIRect(&Pip, vec4(1.0f, 0.62f, 0.15f, 0.95f), CUI::CORNER_ALL, 1.0f);
-		const float NameW = TextRender()->TextWidth(0, 4.5f, apName[i], -1);
-		TextRender()->TextColor(Text.r, Text.g, Text.b, Broken ? 0.35f : 0.9f);
-		TextRender()->Text(0, PipX + (PipW - NameW) * 0.5f, Y + 18.5f, 4.5f, apName[i], -1);
+		const float NameW = TextRender()->TextWidth(0, 5.0f, apName[i], -1);
+		TextRender()->TextColor(Text.r, Text.g, Text.b, Broken ? 0.36f : 0.90f);
+		TextRender()->Text(0, PipX + (PipW - NameW) * 0.5f, Y + 21.0f, 5.0f, apName[i], -1);
+		CUIRect Pip = {PipX + 1.5f, Y + 28.8f, PipW - 3.0f, 2.8f};
+		RenderTools()->DrawUIRect(&Pip, vec4(0.0f, 0.0f, 0.0f, 0.65f), CUI::CORNER_ALL, 1.2f);
+		if(!Broken)
+		{
+			Pip.w *= clamp(aValue[i] / 100.0f, 0.0f, 1.0f);
+			RenderTools()->DrawUIRect(&Pip, vec4(0.96f, 0.68f, 0.22f, 0.95f), CUI::CORNER_ALL, 1.2f);
+		}
 	}
 	TextRender()->TextColor(1.0f, 1.0f, 1.0f, 1.0f);
 }
@@ -1372,29 +1402,22 @@ void CHud::RenderHealthAndAmmo(const CNetObj_Character *pCharacter)
 	};
 	auto SmokedGlass = [&](const CUIRect &Rect, vec4 EdgeColor, bool Active, float Cut)
 	{
-		CUIRect Shadow = {Rect.x + 0.7f, Rect.y + 1.1f, Rect.w, Rect.h};
-		TechShape(Shadow, vec4(0.0f, 0.008f, 0.014f, 0.32f), Cut);
-		EdgeColor.a = Active ? 0.48f : 0.24f;
+		CUIRect Shadow = {Rect.x + 0.8f, Rect.y + 1.2f, Rect.w, Rect.h};
+		TechShape(Shadow, vec4(0.0f, 0.008f, 0.014f, 0.36f), Cut);
+		EdgeColor.a = Active ? 0.68f : 0.34f;
 		TechShape(Rect, EdgeColor, Cut);
 		CUIRect Inner = {Rect.x + 0.8f, Rect.y + 0.8f, Rect.w - 1.6f, Rect.h - 1.6f};
-		const vec4 SmokedFill(Deep.r * 0.58f + Panel.r * 0.42f,
-			Deep.g * 0.58f + Panel.g * 0.42f,
-			Deep.b * 0.58f + Panel.b * 0.42f,
-			Active ? 0.62f : 0.50f);
+		const vec4 SmokedFill(Deep.r * 0.45f + Panel.r * 0.55f,
+			Deep.g * 0.45f + Panel.g * 0.55f,
+			Deep.b * 0.45f + Panel.b * 0.55f,
+			Active ? 0.88f : 0.82f);
 		TechShape(Inner, SmokedFill, max(0.0f, Cut - 0.8f));
-		IGraphics::CLineItem aSurfaceLines[4] = {
-			IGraphics::CLineItem(Rect.x + Cut + 1.0f, Rect.y + 0.7f, Rect.x + Rect.w * 0.48f, Rect.y + 0.7f),
-			IGraphics::CLineItem(Rect.x + Rect.w - Cut - 8.0f, Rect.y + Rect.h - 0.7f, Rect.x + Rect.w - Cut, Rect.y + Rect.h - 0.7f),
-			IGraphics::CLineItem(Inner.x + Cut, Inner.y + Inner.h * 0.38f, Inner.x + Inner.w - Cut, Inner.y + Inner.h * 0.38f),
-			IGraphics::CLineItem(Inner.x + Cut, Inner.y + Inner.h * 0.72f, Inner.x + Inner.w - Cut, Inner.y + Inner.h * 0.72f)};
+		IGraphics::CLineItem TopHighlight(
+			Rect.x + Cut + 1.0f, Rect.y + 0.7f, Rect.x + Rect.w * 0.46f, Rect.y + 0.7f);
 		Graphics()->TextureClear();
 		Graphics()->LinesBegin();
-		Graphics()->SetColor(0.66f, 0.86f, 0.92f, Active ? 0.18f : 0.10f);
-		Graphics()->LinesDraw(aSurfaceLines, 1);
-		Graphics()->SetColor(0.0f, 0.01f, 0.018f, 0.38f);
-		Graphics()->LinesDraw(aSurfaceLines + 1, 1);
-		Graphics()->SetColor(0.52f, 0.72f, 0.78f, 0.035f);
-		Graphics()->LinesDraw(aSurfaceLines + 2, 2);
+		Graphics()->SetColor(EdgeColor.r, EdgeColor.g, EdgeColor.b, Active ? 0.32f : 0.14f);
+		Graphics()->LinesDraw(&TopHighlight, 1);
 		Graphics()->LinesEnd();
 	};
 	auto Label = [&](const CUIRect &Rect, const char *pText, float Size, int Align, vec4 Color)
@@ -1511,23 +1534,23 @@ void CHud::RenderHealthAndAmmo(const CNetObj_Character *pCharacter)
 		AccentDim.b + (Danger.b - AccentDim.b) * DangerAmount,
 		1.0f);
 
-	CUIRect VitalPanel = {X + 25.0f, CoreY + 2.0f, 151.0f, 46.0f};
-	SmokedGlass(VitalPanel, CoreEdge, false, 5.0f);
-	const vec2 CoreCenter(X + 27.0f, CoreY + 25.0f);
+	CUIRect VitalPanel = {X + 22.0f, CoreY + 1.0f, 156.0f, 48.0f};
+	SmokedGlass(VitalPanel, CoreEdge, false, 4.5f);
+	const vec2 CoreCenter(X + 24.0f, CoreY + 25.0f);
 	CUIRect CoreGlow = {CoreCenter.x - 24.0f, CoreCenter.y - 24.0f, 48.0f, 48.0f};
 	Box(CoreGlow,
 		vec4(CoreEdge.r, CoreEdge.g, CoreEdge.b, DangerAmount * (0.08f + DangerPulse * 0.10f)),
 		24.0f);
 	CUIRect CoreMetal = {CoreCenter.x - 19.0f, CoreCenter.y - 19.0f, 38.0f, 38.0f};
-	Box(CoreMetal, vec4(0.075f, 0.095f, 0.105f, 0.98f), 19.0f);
+	Box(CoreMetal, vec4(0.055f, 0.070f, 0.090f, 0.98f), 19.0f);
 	CUIRect CoreDisc = {CoreCenter.x - 15.5f, CoreCenter.y - 15.5f, 31.0f, 31.0f};
-	Box(CoreDisc, vec4(Deep.r * 0.72f, Deep.g * 0.72f, Deep.b * 0.72f, 0.98f), 15.5f);
+	Box(CoreDisc, vec4(Deep.r * 0.85f, Deep.g * 0.85f, Deep.b * 0.85f, 0.98f), 15.5f);
 	RingSegment(CoreCenter,
 		18.2f,
 		22.0f,
 		0.0f,
 		1.0f,
-		vec4(0.16f, 0.19f, 0.20f, 0.98f));
+		vec4(0.14f, 0.18f, 0.22f, 0.98f));
 	const float EnergyRingInnerRadius = 18.7f;
 	const float EnergyRingOuterRadius = 21.5f;
 	RingSegment(CoreCenter,
@@ -1535,31 +1558,31 @@ void CHud::RenderHealthAndAmmo(const CNetObj_Character *pCharacter)
 		EnergyRingOuterRadius,
 		0.0f,
 		HealthOnlyEnd,
-		vec4(HealthColor.r, HealthColor.g, HealthColor.b, 0.92f + DangerAmount * DangerPulse * 0.08f));
+		vec4(HealthColor.r, HealthColor.g, HealthColor.b, 0.94f + DangerAmount * DangerPulse * 0.06f));
 	RingSegment(CoreCenter,
 		EnergyRingInnerRadius,
 		EnergyRingOuterRadius,
 		HealthOnlyEnd,
 		HealthAmount,
-		vec4(OverlapColor.r, OverlapColor.g, OverlapColor.b, 0.94f));
+		vec4(OverlapColor.r, OverlapColor.g, OverlapColor.b, 0.95f));
 	RingSegment(CoreCenter,
 		EnergyRingInnerRadius,
 		EnergyRingOuterRadius,
 		HealthAmount,
 		CombinedAmount,
-		vec4(ArmorColor.r, ArmorColor.g, ArmorColor.b, 0.94f));
+		vec4(ArmorColor.r, ArmorColor.g, ArmorColor.b, 0.95f));
 	IGraphics::CLineItem aCoreTicks[13];
 	for(int Tick = 0; Tick < 13; ++Tick)
 	{
 		const float Angle = pi * 0.75f + pi * 1.5f * Tick / 12.0f;
 		const vec2 Direction(cosf(Angle), sinf(Angle));
-		const vec2 TickStart = CoreCenter + Direction * 22.7f;
-		const vec2 TickEnd = CoreCenter + Direction * (Tick % 3 == 0 ? 25.0f : 24.1f);
+		const vec2 TickStart = CoreCenter + Direction * 22.6f;
+		const vec2 TickEnd = CoreCenter + Direction * (Tick % 3 == 0 ? 24.6f : 23.8f);
 		aCoreTicks[Tick] = IGraphics::CLineItem(TickStart.x, TickStart.y, TickEnd.x, TickEnd.y);
 	}
 	Graphics()->TextureClear();
 	Graphics()->LinesBegin();
-	Graphics()->SetColor(CoreEdge.r, CoreEdge.g, CoreEdge.b, 0.22f + DangerAmount * DangerPulse * 0.24f);
+	Graphics()->SetColor(CoreEdge.r, CoreEdge.g, CoreEdge.b, 0.24f + DangerAmount * DangerPulse * 0.24f);
 	Graphics()->LinesDraw(aCoreTicks, 13);
 	Graphics()->LinesEnd();
 
@@ -1567,42 +1590,46 @@ void CHud::RenderHealthAndAmmo(const CNetObj_Character *pCharacter)
 	str_format(aBuf, sizeof(aBuf), "%d", Health);
 	Label({CoreCenter.x - 15.0f, CoreCenter.y - 7.0f, 30.0f, 14.0f}, aBuf, 11.5f, 0, Text);
 
-	const float DataX = X + 59.0f;
-	const float DataW = 111.0f;
-	Label({DataX, CoreY + 4.0f, 56.0f, 5.0f}, Localize("Health"), 4.1f, -1, HealthColor);
-	Label({DataX + 60.0f, CoreY + 4.0f, DataW - 60.0f, 5.0f}, "/ 100", 3.8f, 1, Muted);
-	Bar({DataX, CoreY + 10.0f, DataW, 5.0f}, HealthAmount, HealthColor);
+	const float DataX = X + 52.0f;
+	const float DataW = 120.0f;
+	Label({DataX, CoreY + 3.2f, 64.0f, 6.0f}, Localize("Health"), 5.0f, -1, Health <= 25 ? Danger : Text);
+	str_format(aBuf, sizeof(aBuf), "%d / 100", Health);
+	Label({DataX + 64.0f, CoreY + 3.2f, DataW - 64.0f, 6.0f}, aBuf, 4.8f, 1, Muted);
+	Bar({DataX, CoreY + 10.0f, DataW, 5.2f}, HealthAmount, HealthColor);
 
-	Label({DataX, CoreY + 17.0f, 58.0f, 5.0f}, Localize("Armor"), 3.9f, -1, Armor > 0 ? ArmorColor : Muted);
+	Label({DataX, CoreY + 17.0f, 64.0f, 6.0f}, Localize("Armor"), 4.8f, -1, Armor > 0 ? ArmorColor : Muted);
 	str_format(aBuf, sizeof(aBuf), "%d", Armor);
-	Label({DataX + 62.0f, CoreY + 17.0f, DataW - 62.0f, 5.0f}, aBuf, 4.0f, 1, Armor > 0 ? ArmorColor : Muted);
-	Bar({DataX, CoreY + 23.0f, DataW, 3.0f}, ArmorAmount, ArmorColor);
+	Label({DataX + 64.0f, CoreY + 17.0f, DataW - 64.0f, 6.0f}, aBuf, 4.8f, 1, Armor > 0 ? ArmorColor : Muted);
+	Bar({DataX, CoreY + 23.4f, DataW, 3.6f}, ArmorAmount, ArmorColor);
 
-	Label({DataX, CoreY + 28.0f, 58.0f, 5.0f}, Localize("Fuel"), 3.9f, -1, Fuel <= 20 ? ArmorColor : Muted);
+	Label({DataX, CoreY + 28.6f, 64.0f, 6.0f}, Localize("Fuel"), 4.8f, -1, Fuel <= 20 ? ArmorColor : Muted);
 	str_format(aBuf, sizeof(aBuf), "%d%%", Fuel);
-	Label({DataX + 62.0f, CoreY + 28.0f, DataW - 62.0f, 5.0f}, aBuf, 4.0f, 1, Fuel <= 20 ? ArmorColor : Accent);
-	Bar({DataX, CoreY + 34.0f, DataW, 3.0f}, Fuel / 100.0f, Fuel <= 20 ? ArmorColor : Accent);
+	Label({DataX + 64.0f, CoreY + 28.6f, DataW - 64.0f, 6.0f}, aBuf, 4.8f, 1, Fuel <= 20 ? ArmorColor : Accent);
+	Bar({DataX, CoreY + 35.0f, DataW, 3.6f}, Fuel / 100.0f, Fuel <= 20 ? ArmorColor : Accent);
 
-	CUIRect KitsCard = {DataX, CoreY + 39.0f, DataW, 7.0f};
-	TechShape(KitsCard, vec4(Deep.r, Deep.g, Deep.b, 0.88f), 1.4f);
-	Label({KitsCard.x + 3.0f, KitsCard.y, 58.0f, KitsCard.h}, Localize("Kits"), 3.7f, -1, Muted);
+	CUIRect KitsCard = {DataX, CoreY + 40.2f, DataW, 7.4f};
+	TechShape(KitsCard, vec4(Inset.r, Inset.g, Inset.b, 0.85f), 1.6f);
+	Label({KitsCard.x + 3.5f, KitsCard.y, 66.0f, KitsCard.h}, Localize("Kits"), 4.6f, -1, Muted);
 	str_format(aBuf, sizeof(aBuf), "%d", clamp(CustomStuff()->m_LocalKits, 0, 99));
-	Label({KitsCard.x + 64.0f, KitsCard.y, KitsCard.w - 67.0f, KitsCard.h}, aBuf, 4.4f, 1, ArmorColor);
+	Label({KitsCard.x + 68.0f, KitsCard.y, KitsCard.w - 71.5f, KitsCard.h}, aBuf, 5.2f, 1, ArmorColor);
 
 	CUIRect WeaponCard = {m_Width - HudLayout::SafeMargin(m_Width) - HudLayout::WeaponCardWidth,
 		HudLayout::WeaponCardTop(m_Width, m_Height),
 		HudLayout::WeaponCardWidth,
 		HudLayout::WeaponCardHeight};
 	SmokedGlass(WeaponCard, Accent, HasActiveProfile, 4.0f);
-	Label({WeaponCard.x + 50.0f, WeaponCard.y + 3.0f, 39.0f, 8.0f}, Localize("Ammo"), 4.2f, 1, Muted);
-	if(HasActiveProfile && ActiveProfile.m_Combat.m_UsesAmmo)
-		str_format(aBuf, sizeof(aBuf), "%d", max(0, pCharacter->m_AmmoCount));
+	Label({WeaponCard.x + 44.0f, WeaponCard.y + 4.0f, 44.0f, 7.0f}, Localize("Ammo"), 4.8f, 1, Muted);
+	const bool UsesAmmo = HasActiveProfile && ActiveProfile.m_Combat.m_UsesAmmo;
+	const int CurAmmo = max(0, pCharacter->m_AmmoCount);
+	if(UsesAmmo)
+		str_format(aBuf, sizeof(aBuf), "%d", CurAmmo);
 	else
-		str_copy(aBuf, Localize("Infinite"), sizeof(aBuf));
-	Label({WeaponCard.x + 50.0f, WeaponCard.y + 12.0f, 39.0f, 14.0f}, aBuf, 7.0f, 1, Accent);
+		str_copy(aBuf, "∞", sizeof(aBuf));
+	const vec4 AmmoColor = (UsesAmmo && CurAmmo <= 3) ? Danger : (UsesAmmo ? Text : Accent);
+	Label({WeaponCard.x + 44.0f, WeaponCard.y + 12.5f, 44.0f, 16.0f}, aBuf, UsesAmmo ? 9.2f : 9.8f, 1, AmmoColor);
 	if(HasActiveWeapon)
 	{
-		const vec2 WeaponPos(WeaponCard.x + 27.0f, WeaponCard.y + 20.0f);
+		const vec2 WeaponPos(WeaponCard.x + 24.0f, WeaponCard.y + 19.0f);
 		const float WeaponSize = 6.2f;
 		DrawWeaponRankOverWeapon(Graphics(), RenderTools(), ActiveWeapon, WeaponPos, WeaponSize, 1.0f);
 		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS].m_Id);
@@ -1629,24 +1656,24 @@ void CHud::RenderHealthAndAmmo(const CNetObj_Character *pCharacter)
 	{
 		const bool Selected = Slot == CustomStuff()->m_WeaponSlot;
 		CUIRect Cell = {SlotX + Slot * (SlotW + SlotGap),
-			SlotY - (Selected ? 1.0f : 0.0f),
+			SlotY - (Selected ? 1.5f : 0.0f),
 			SlotW,
 			Selected ? HudLayout::CombatBarSelectedHeight : HudLayout::CombatBarSlotHeight};
 		SmokedGlass(Cell, Selected ? Accent : AccentDim, Selected, 2.5f);
 		if(Selected)
-			TechShape({Cell.x + 4.0f, Cell.y + Cell.h - 2.0f, Cell.w - 8.0f, 2.0f}, Accent, 0.7f);
+			TechShape({Cell.x + 3.5f, Cell.y + Cell.h - 2.2f, Cell.w - 7.0f, 2.0f}, Accent, 0.7f);
 		str_format(aBuf, sizeof(aBuf), "%d", Slot + 1);
-		Label({Cell.x + 3.0f, Cell.y + 2.0f, 7.0f, 7.0f}, aBuf, Selected ? 5.0f : 4.2f, -1, Selected ? Accent : Muted);
+		Label({Cell.x + 2.8f, Cell.y + 2.0f, 8.0f, 7.0f}, aBuf, Selected ? 5.2f : 4.6f, -1, Selected ? Accent : Muted);
 
 		const CWeaponSpec &Weapon = CustomStuff()->m_aSnapWeapon[Slot];
 		if(!Weapon.IsValid())
 		{
-			Label({Cell.x + 8.0f, Cell.y + 7.0f, Cell.w - 12.0f, 11.0f}, "--", 5.0f, 0, Muted);
+			Label({Cell.x + 6.0f, Cell.y + 7.5f, Cell.w - 12.0f, 11.0f}, "—", 5.0f, 0, vec4(Muted.r, Muted.g, Muted.b, 0.45f));
 			continue;
 		}
 
-		const vec2 WeaponPos(Cell.x + Cell.w * 0.53f, Cell.y + 11.5f);
-		const float WeaponSize = Selected ? 4.9f : 4.7f;
+		const vec2 WeaponPos(Cell.x + Cell.w * 0.54f, Cell.y + 11.5f);
+		const float WeaponSize = Selected ? 5.0f : 4.7f;
 		DrawWeaponRankOverWeapon(Graphics(), RenderTools(), Weapon, WeaponPos, WeaponSize, 1.0f);
 		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS].m_Id);
 		RenderTools()->SetShadersForWeapon(Weapon);
@@ -1667,8 +1694,8 @@ void CHud::RenderHealthAndAmmo(const CNetObj_Character *pCharacter)
 		if(CWeaponCatalog::TryResolve(Weapon, &SlotProfile) && SlotProfile.m_Combat.m_UsesAmmo)
 			str_format(aBuf, sizeof(aBuf), "%d", max(0, CustomStuff()->m_aItemAmmo[Slot]));
 		else
-			str_copy(aBuf, "--", sizeof(aBuf));
-		Label({Cell.x + Cell.w - 15.0f, Cell.y + Cell.h - 8.0f, 12.0f, 6.0f}, aBuf, 3.8f, 1, Selected ? Text : Muted);
+			str_copy(aBuf, "∞", sizeof(aBuf));
+		Label({Cell.x + Cell.w - 16.0f, Cell.y + Cell.h - 8.5f, 13.5f, 6.5f}, aBuf, 4.6f, 1, Selected ? Text : Muted);
 	}
 }
 

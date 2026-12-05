@@ -5462,3 +5462,171 @@ Thrusters
 
 Vents
 == 散熱口
+
+Always show name plates
+== 始終顯示玩家名稱
+
+Automatically record demos
+== 自動錄製重播
+
+Automatically take game over screenshot
+== 自動擷取遊戲結束畫面
+
+Chat & Misc.
+== 聊天與其他
+
+Client
+== 用戶端
+
+Current
+== 目前
+
+Current version: %s
+== 目前版本: %s
+
+Display Modes
+== 顯示模式
+
+Editor
+== 地圖編輯器
+
+Extraction ready
+== 可以撤離
+
+Horde incoming
+== 屍潮來襲
+
+Max Screenshots
+== 最大截圖數
+
+Max demos
+== 最大重播數
+
+Movement & Weapons
+== 移動與武器
+
+Name plates size
+== 名稱銘牌尺寸
+
+Record demo
+== 錄製重播
+
+Show client IDs in scoreboard
+== 在記分板顯示玩家 ID
+
+Show only chat messages from friends
+== 僅顯示好友訊息
+
+Show only supported
+== 僅顯示支援的模式
+
+Stop record
+== 停止錄製
+
+Use team colors for name plates
+== 為玩家名稱使用隊伍顏色
+
+Waiting for server...
+== 等待伺服器...
+
+Wave cleared
+== 攻勢清空
+
+no limit
+== 無限制
+
+Home
+== 首頁
+
+Party
+== 小隊
+
+Customize skin
+== 更換外觀
+
+SQUAD STAGING
+== 小隊集結
+
+Party leader
+== 小隊隊長
+
+Squad member
+== 小隊成員
+
+Click to customize
+== 點擊更換外觀
+
+Local operative
+== 本地特工
+
+Invite friend
+== 邀請好友
+
+Squad slot
+== 小隊席位
+
+in squad
+== 人在隊內
+
+DEPLOY
+== 出擊整備
+
+Ready to continue
+== 可繼續挑戰
+
+Steam squad
+== Steam 小隊
+
+Send
+== 發送
+
+Ready!
+== 準備好了！
+
+Expedition!
+== 來打遠征！
+
+Play rooms!
+== 開場多人！
+
+Wait a sec
+== 稍等一下
+
+Message squad (Enter)...
+== 輸入小隊訊息（Enter 發送）…
+
+Join a Steam party to chat
+== 加入 Steam 小隊後可在此聊天
+
+Teammate
+== 隊友
+
+S
+== 檔
+
+Launch via Steam to form a persistent party, preview teammate skins and chat.
+== 請透過 Steam 用戶端啟動遊戲，即可組建常駐小隊、即時預覽隊友外觀並交流。
+
+Create a Steam party or invite friends to sync squad skins and chat across rooms.
+== 建立 Steam 小隊或邀請好友後，即可跨房間同步展示角色外觀並即時交流。
+
+Squad channel ready — type a message or tap a tactical preset below.
+== 小隊頻道已就緒，可輸入文字或點擊下方快捷戰術訊息與隊友交流。
+
+Launch Ninslash from the Steam client to create a party, preview teammate skins and use squad chat.
+== 請從 Steam 用戶端啟動 Ninslash，即可建立連線小隊、查看隊友外觀並使用小隊交流功能。
+
+Choose a save slot to launch solo or co-op Expedition Invasion.
+== 選擇一個存檔槽位，開啟單人或合作遠征入侵。
+
+Configure
+== 設定
+
+Gamepad
+== 手把
+
+Offline ready
+== 離線就緒
+
+Tactical Co-op & Arena Action
+== 戰術合作與競技場動作

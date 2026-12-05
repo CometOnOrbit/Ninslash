@@ -635,6 +635,13 @@ class CMenus : public CComponent
 	bool m_FilterPresetMenuOpen;
 	bool m_PlayDetailOpen;
 	bool m_PartyExpanded;
+	bool m_PartyChatSubpageOpen;
+	int m_HomeSelectedSaveSlot;
+	float m_PartyChatInputOffset;
+	unsigned int m_PartyChatLastSeenSeq;
+	unsigned long long m_LastSyncedPartyLobbyID;
+	char m_aPartyChatInput[220];
+	char m_aLastSyncedPartySkin[224];
 	bool m_PlayListHasFocus;
 	struct CSteamAvatarTexture
 	{
@@ -668,6 +675,9 @@ class CMenus : public CComponent
 	void DrawWorkshopPreview(const CUIRect &Rect, const CPlatformWorkshopItem &Item);
 	void RenderSteamFriends(CUIRect MainView);
 	void RenderPartyPanel(CUIRect *pMainView);
+	void SyncLocalPartySkin();
+	void RenderPartySkinPreview(const struct CPartySkinDesc &Skin, vec2 Pos, float Size);
+	void RenderPartyChatBox(CUIRect View, bool InParty, bool PlatformOnline);
 
 	void LoadFilterPresets();
 	void SaveFilterPresets();

@@ -576,6 +576,7 @@ void CPveRoguelite::OnReset()
 	m_TutorialChapterPending = false;
 	m_TutorialPendingChapter = 0;
 	m_TutorialPendingMask = 0;
+	m_LeftHudBottomY = 0.0f;
 	if(m_DebugChoiceScreenshotFrames <= 0)
 	{
 		m_ChoiceActive = false;
@@ -1492,21 +1493,14 @@ void CPveRoguelite::DrawContractHud()
 	if(!pDef)
 		return;
 	const float Aspect = Graphics()->ScreenAspect();
-	Graphics()->MapScreen(0, 0, 300.0f * Aspect, 300.0f);
+	const float ScreenWidth = 300.0f * Aspect;
+	Graphics()->MapScreen(0, 0, ScreenWidth, 300.0f);
 	const vec4 Panel = CMenus::ThemeBgPanel();
-	const vec4 Inset = CMenus::ThemeBgInset();
 	const vec4 Accent = CMenus::ThemeAccent();
 	const vec4 Text = CMenus::ThemeText();
 	const vec4 Danger = CMenus::ThemeDanger();
-	// Health, ammo and the four weapon slots occupy the upper-left through
-	// roughly y=100. Keep contract status below that combat HUD so neither the
-	// panel nor its text can cover the equipped weapons at any aspect ratio.
-	CUIRect Hud = {10.0f, 112.0f, 118.0f, 35.0f};
-	DrawPanel(Hud, vec4(Panel.r, Panel.g, Panel.b, 0.90f), 8.0f);
-	CUIRect Edge = {Hud.x, Hud.y, 2.0f, Hud.h};
 	const vec4 StateColor = m_ContractState == PVE_CONTRACT_STATE_FAILED ? Danger : Accent;
-	DrawPanel(Edge, StateColor, 1.0f);
-	DrawText(Hud.x + 8.0f, Hud.y + 5.0f, 6.5f, Localize(pDef->m_pName), Text);
+
 	char aStatus[96];
 	if(m_ContractState == PVE_CONTRACT_STATE_SUCCESS)
 		str_copy(aStatus, Localize("Contract completed"), sizeof(aStatus));
@@ -1521,8 +1515,21 @@ void CPveRoguelite::DrawContractHud()
 				   m_ContractTarget);
 	else
 		str_format(aStatus, sizeof(aStatus), Localize("Active • %d/%d"), m_ContractProgress, m_ContractTarget);
-	DrawText(Hud.x + 8.0f, Hud.y + 20.0f, 5.7f, aStatus, vec4(StateColor.r, StateColor.g, StateColor.b, 0.95f));
-	(void)Inset;
+
+	const float Margin = HudLayout::SafeMargin(ScreenWidth);
+	const float TopY = m_LeftHudBottomY > 0.0f ? (m_LeftHudBottomY + 5.0f) : Margin;
+	const char *pTitle = Localize(pDef->m_pName);
+	const float ContentW = max(TextRender()->TextWidth(0, 6.5f, pTitle, -1), TextRender()->TextWidth(0, 5.8f, aStatus, -1));
+	const float CardW = clamp(ContentW + 18.0f, 112.0f, min(168.0f, ScreenWidth * 0.34f));
+	CUIRect Hud = {Margin, TopY, CardW, 30.0f};
+	CUIRect Shadow = {Hud.x + 1.0f, Hud.y + 1.2f, Hud.w, Hud.h};
+	DrawPanel(Shadow, vec4(0.0f, 0.0f, 0.0f, 0.32f), 5.0f);
+	DrawPanel(Hud, vec4(Panel.r, Panel.g, Panel.b, 0.88f), 5.0f);
+	CUIRect Edge = {Hud.x, Hud.y + 4.0f, 2.2f, Hud.h - 8.0f};
+	DrawPanel(Edge, StateColor, 1.0f);
+	DrawText(Hud.x + 8.0f, Hud.y + 4.5f, 6.5f, pTitle, Text, Hud.w - 12.0f, -1);
+	DrawText(Hud.x + 8.0f, Hud.y + 16.5f, 5.6f, aStatus, vec4(StateColor.r, StateColor.g, StateColor.b, 0.95f), Hud.w - 12.0f, -1);
+	m_LeftHudBottomY = Hud.y + Hud.h;
 }
 
 void CPveRoguelite::DrawBuildHud()
@@ -1600,34 +1607,38 @@ void CPveRoguelite::DrawBuildHud()
 		str_copy(aaLines[Lines++], Localize("Drone module not owned"), sizeof(aaLines[0]));
 	else if(m_ValidationCode == PVE_VALIDATION_MODULE_COOLDOWN && time_get() < m_ValidationUntil)
 		str_copy(aaLines[Lines++], Localize("Drone switch cooling down"), sizeof(aaLines[0]));
+	const float Margin = HudLayout::SafeMargin(ScreenWidth);
 	const int Columns = max(1, min(Lines, HudLayout::BuildEffectsColumns));
 	float MaxTextWidth = 0.0f;
 	for(int i = 0; i < Lines; i++)
 		MaxTextWidth = max(MaxTextWidth, TextRender()->TextWidth(0, 5.8f, aaLines[i], -1));
-	const float MaxWidth = min(HudLayout::BuildEffectsWidth, ScreenWidth - HudLayout::BuildEffectsLeft * 2.0f);
-	const float PreferredWidth = 16.0f + Columns * (MaxTextWidth + 6.0f);
-	const float Width = clamp(PreferredWidth, min(78.0f, MaxWidth), MaxWidth);
+	const float MaxWidth = min(HudLayout::BuildEffectsWidth, ScreenWidth - Margin * 2.0f);
+	const float PreferredWidth = 16.0f + Columns * (MaxTextWidth + 8.0f);
+	const float Width = clamp(PreferredWidth, min(86.0f, MaxWidth), MaxWidth);
 	const int Rows = (Lines + Columns - 1) / Columns;
-	CUIRect Hud = {HudLayout::BuildEffectsLeft,
-		HudLayout::BuildEffectsTop,
+	CUIRect Hud = {Margin,
+		Margin,
 		Width,
-		12.0f + Rows * HudLayout::BuildEffectsRowHeight};
-	DrawPanel(Hud, vec4(Panel.r, Panel.g, Panel.b, 0.90f), 8.0f);
-	CUIRect Edge = {Hud.x, Hud.y, 2.0f, Hud.h};
+		10.0f + Rows * HudLayout::BuildEffectsRowHeight};
+	CUIRect Shadow = {Hud.x + 1.0f, Hud.y + 1.2f, Hud.w, Hud.h};
+	DrawPanel(Shadow, vec4(0.0f, 0.0f, 0.0f, 0.32f), 5.0f);
+	DrawPanel(Hud, vec4(Panel.r, Panel.g, Panel.b, 0.88f), 5.0f);
+	CUIRect Edge = {Hud.x, Hud.y + 4.0f, 2.2f, Hud.h - 8.0f};
 	DrawPanel(Edge, Accent, 1.0f);
-	const float ColumnWidth = (Hud.w - 16.0f) / Columns;
+	const float ColumnWidth = (Hud.w - 14.0f) / Columns;
 	for(int i = 0; i < Lines; i++)
 	{
 		const int Column = i % Columns;
 		const int Row = i / Columns;
 		DrawText(Hud.x + 8.0f + Column * ColumnWidth,
-			Hud.y + 6.0f + Row * HudLayout::BuildEffectsRowHeight,
+			Hud.y + 5.0f + Row * HudLayout::BuildEffectsRowHeight,
 			5.8f,
 			aaLines[i],
 			Text,
-			ColumnWidth - 6.0f,
+			ColumnWidth - 5.0f,
 			-1);
 	}
+	m_LeftHudBottomY = Hud.y + Hud.h;
 }
 
 void CPveRoguelite::DrawDrones()
@@ -2924,13 +2935,14 @@ void CPveRoguelite::OnRender()
 	else
 	{
 		m_AppearAmount = 0.0f;
+		m_LeftHudBottomY = 0.0f;
 		// Gameplay status panels sit above the inventory in component order.
 		// Hide them while a focused overlay owns the screen so they cannot cover
 		// inventory/build controls; selection and vote overlays still render above.
 		if(!m_pClient->GameplayInputCaptured())
 		{
-			DrawContractHud();
 			DrawBuildHud();
+			DrawContractHud();
 		}
 	}
 	DrawTutorialHud();

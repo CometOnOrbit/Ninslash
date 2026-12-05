@@ -5531,3 +5531,99 @@ Thrusters
 
 Vents
 == 散热口
+
+Home
+== 首页
+
+Party
+== 小队
+
+Customize skin
+== 更换外观
+
+SQUAD STAGING
+== 小队集结
+
+Party leader
+== 小队队长
+
+Squad member
+== 小队成员
+
+Click to customize
+== 点击更换外观
+
+Local operative
+== 本地特工
+
+Invite friend
+== 邀请好友
+
+Squad slot
+== 小队席位
+
+in squad
+== 人在队内
+
+DEPLOY
+== 出击整备
+
+Ready to continue
+== 可继续挑战
+
+Steam squad
+== Steam 小队
+
+Send
+== 发送
+
+Ready!
+== 准备好了！
+
+Expedition!
+== 来打远征！
+
+Play rooms!
+== 开把多人！
+
+Wait a sec
+== 稍等一下
+
+Message squad (Enter)...
+== 输入小队消息（回车发送）…
+
+Join a Steam party to chat
+== 加入 Steam 小队后可在此聊天
+
+Teammate
+== 队友
+
+S
+== 档
+
+Launch via Steam to form a persistent party, preview teammate skins and chat.
+== 请通过 Steam 客户端启动游戏，即可组建常驻小队、实时预览队友外观并交流。
+
+Create a Steam party or invite friends to sync squad skins and chat across rooms.
+== 创建 Steam 小队或邀请好友后，即可跨房间同步展示角色皮肤并实时交流。
+
+Squad channel ready — type a message or tap a tactical preset below.
+== 小队频道已就绪，可输入文字或点击下方快捷战术消息与队友交流。
+
+Launch Ninslash from the Steam client to create a party, preview teammate skins and use squad chat.
+== 请从 Steam 客户端启动 Ninslash，即可创建联机小队、查看队友皮肤并使用小队交流功能。
+
+Choose a save slot to launch solo or co-op Expedition Invasion.
+== 选择一个存档槽位，开启单人或合作远征入侵。
+
+Configure
+== 配置
+
+Gamepad
+== 手柄
+
+Offline ready
+== 离线就绪
+
+Tactical Co-op & Arena Action
+== 战术合作与竞技场动作

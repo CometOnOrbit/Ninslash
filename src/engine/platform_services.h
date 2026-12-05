@@ -251,6 +251,93 @@ struct CPlatformUserInfo
 	int m_PartyReadyRevision;
 	char m_aName[128];
 	char m_aConnect[256];
+	char m_aPartySkin[224];
+};
+
+struct CPlatformPartyChatEntry
+{
+	unsigned int m_Sequence;
+	unsigned long long m_SenderID;
+	bool m_System;
+	bool m_Local;
+	char m_aSender[64];
+	char m_aText[256];
+};
+
+class CPlatformPartyChatLog
+{
+  public:
+	enum
+	{
+		MAX_ENTRIES = 64,
+	};
+
+  private:
+	CPlatformPartyChatEntry m_aEntries[MAX_ENTRIES];
+	int m_Start;
+	int m_Count;
+	unsigned int m_NextSeq;
+
+	static void CopyBounded(char *pDst, int DstSize, const char *pSrc)
+	{
+		if(!pDst || DstSize <= 0)
+			return;
+		int i = 0;
+		if(pSrc)
+		{
+			while(pSrc[i] && i < DstSize - 1)
+			{
+				pDst[i] = pSrc[i];
+				++i;
+			}
+		}
+		pDst[i] = 0;
+	}
+
+  public:
+	CPlatformPartyChatLog() : m_Start(0), m_Count(0), m_NextSeq(1) {}
+
+	void Clear()
+	{
+		m_Start = 0;
+		m_Count = 0;
+	}
+
+	int Count() const { return m_Count; }
+
+	unsigned int LatestSequence() const { return m_NextSeq - 1; }
+
+	void Push(unsigned long long SenderID, bool System, bool Local, const char *pSender, const char *pText)
+	{
+		if(!pText || !pText[0])
+			return;
+		int Slot = 0;
+		if(m_Count < MAX_ENTRIES)
+		{
+			Slot = (m_Start + m_Count) % MAX_ENTRIES;
+			++m_Count;
+		}
+		else
+		{
+			Slot = m_Start;
+			m_Start = (m_Start + 1) % MAX_ENTRIES;
+		}
+		CPlatformPartyChatEntry &Entry = m_aEntries[Slot];
+		Entry.m_Sequence = m_NextSeq++;
+		Entry.m_SenderID = SenderID;
+		Entry.m_System = System;
+		Entry.m_Local = Local;
+		CopyBounded(Entry.m_aSender, (int)sizeof(Entry.m_aSender), pSender);
+		CopyBounded(Entry.m_aText, (int)sizeof(Entry.m_aText), pText);
+	}
+
+	bool Get(int Index, CPlatformPartyChatEntry *pOut) const
+	{
+		if(!pOut || Index < 0 || Index >= m_Count)
+			return false;
+		*pOut = m_aEntries[(m_Start + Index) % MAX_ENTRIES];
+		return true;
+	}
 };
 
 enum EPlatformPartyTargetType
@@ -392,6 +479,10 @@ class IPlatformServices : public IInterface
 	virtual bool LaunchParty(bool Force) = 0;
 	virtual bool ConsumePartyLaunch(CPlatformPartyLaunch *pLaunch) = 0;
 	virtual void PartyOperationStatus(CPlatformOperationStatus *pStatus) const = 0;
+	virtual bool SetPartyLocalSkin(const char *pSkinData) = 0;
+	virtual bool SendPartyChat(const char *pMessage) = 0;
+	virtual int PartyChatCount() const = 0;
+	virtual bool PartyChatEntry(int Index, CPlatformPartyChatEntry *pEntry) const = 0;
 
 	// All methods below are asynchronous on Steam. They report whether the
 	// request was accepted locally; completion arrives through RunCallbacks.

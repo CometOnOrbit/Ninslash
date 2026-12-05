@@ -4092,30 +4092,28 @@ void CMenus::RenderSettingsCloud(CUIRect MainView)
 
 void CMenus::RenderSettings(CUIRect MainView)
 {
-	CUIRect ModuleRail, Content, RestartWarning;
-	MainView.HSplitBottom(18.0f, &MainView, &RestartWarning);
-	DrawOpenPageFrame(&MainView);
-	MainView.Margin(8.0f, &MainView);
-	CUIRect Header, Workbench;
-	MainView.HSplitTop(44.0f, &Header, &Workbench);
-	RenderOfflineBackButton(&Header);
+	CUIRect Content, RestartWarning;
+	MainView.Margin(16.0f, &MainView);
+	if(m_NeedRestartGraphics)
+		MainView.HSplitBottom(20.0f, &MainView, &RestartWarning);
+
+	CUIRect Header, TabsBar;
+	MainView.HSplitTop(44.0f, &Header, &MainView);
 	CUIRect HeaderTitle, AdvancedToggle;
-	Header.VSplitRight(170.0f, &HeaderTitle, &AdvancedToggle);
-	UI()->DoLabelScaled(&HeaderTitle, Localize("Settings"), 20.0f, -1);
-	DrawAccentUnderline(&HeaderTitle);
-	AdvancedToggle.VMargin(2.0f, &AdvancedToggle);
+	Header.VSplitRight(176.0f, &HeaderTitle, &AdvancedToggle);
+	UI()->DoLabelScaled(&HeaderTitle, Localize("Settings"), 22.0f, -1);
+	DrawAccentUnderline(&Header);
+	AdvancedToggle.VMargin(4.0f, &AdvancedToggle);
+	AdvancedToggle.HMargin(8.0f, &AdvancedToggle);
 	if(DoButton_CheckBox(&g_Config.m_UiAdvancedSettings,
 						 Localize("Advanced options"),
 						 g_Config.m_UiAdvancedSettings,
 						 &AdvancedToggle))
 		g_Config.m_UiAdvancedSettings ^= 1;
-	Workbench.HSplitTop(6.0f, 0, &Workbench);
-	Workbench.VSplitLeft(168.0f, &ModuleRail, &Content);
-	Content.VSplitLeft(8.0f, 0, &Content);
-	DrawTechShape(&ModuleRail, vec4(ms_ColorBgInset.r, ms_ColorBgInset.g, ms_ColorBgInset.b, .22f), ms_PanelRounding);
-	DrawTechShape(&Content, vec4(ms_ColorBgInset.r, ms_ColorBgInset.g, ms_ColorBgInset.b, .14f), ms_PanelRounding);
-	ModuleRail.Margin(8.0f, &ModuleRail);
-	Content.Margin(10.0f, &Content);
+
+	MainView.HSplitTop(10.0f, 0, &MainView);
+	MainView.HSplitTop(34.0f, &TabsBar, &MainView);
+	MainView.HSplitTop(10.0f, 0, &Content);
 
 	const char *aTabs[] = {Localize("General"),
 						   Localize("Gameplay"),
@@ -4126,19 +4124,22 @@ void CMenus::RenderSettings(CUIRect MainView)
 
 	static int s_aModuleButtons[6];
 	const int NumTabs = 6;
-	const float ModuleGap = 6.0f;
-	const float ModuleH = max(28.0f, (ModuleRail.h - ModuleGap * (NumTabs - 1)) / NumTabs);
+	const float TabGap = 6.0f;
+	const float TabW = (TabsBar.w - TabGap * (NumTabs - 1)) / NumTabs;
 	for(int i = 0; i < NumTabs; i++)
 	{
-		CUIRect Tile = {ModuleRail.x, ModuleRail.y + i * (ModuleH + ModuleGap), ModuleRail.w, ModuleH};
+		CUIRect Tile = {TabsBar.x + i * (TabW + TabGap), TabsBar.y, TabW, TabsBar.h};
 		const bool Selected = g_Config.m_UiSettingsPage == i;
 		if(DoButton_Menu(&s_aModuleButtons[i],
 						 aTabs[i],
 						 Selected,
 						 &Tile,
-						 Selected ? BUTTONSTYLE_ACCENT : BUTTONSTYLE_GHOST))
+						 Selected ? BUTTONSTYLE_ACCENT : BUTTONSTYLE_NORMAL))
 			g_Config.m_UiSettingsPage = i;
 	}
+
+	DrawMenuInset(&Content, CUI::CORNER_ALL);
+	Content.Margin(12.0f, &Content);
 
 	if(g_Config.m_UiSettingsPage < 0 || g_Config.m_UiSettingsPage >= NumTabs)
 		g_Config.m_UiSettingsPage = 0;
