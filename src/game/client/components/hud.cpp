@@ -746,7 +746,7 @@ void CHud::RenderBossBar()
 	const char *apName[4] = {apPart[0], apPart[1], apPart[2], apPart[3]};
 	const int aValue[4] = {pStatus->m_Part0, pStatus->m_Part1, pStatus->m_Part2, pStatus->m_Part3};
 	const float PipW = (W - 14.0f) / 4.0f;
-	for(int i = 0; i < (Worm ? 0 : 4); i++)
+	for(int i = 0; i < ((Worm || BossTee) ? 0 : 4); i++)
 	{
 		const float PipX = X + 7.0f + PipW * i;
 		const bool Broken = aValue[i] <= 0;

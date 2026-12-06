@@ -18,16 +18,17 @@ int main()
 	assert(DroidVisual(DROIDTYPE_BOSSTEE).m_Scale > DroidVisual(DROIDTYPE_TEE).m_Scale);
 	assert(NETOBJTYPE_TEESTATE > 0);
 
-	// 2. Boss Tee is larger & more mobile than minion Tee
+	// 2. Both Minion & Boss Tee use authentic Teeworlds physics tuning (only size differs)
 	const STeeProfile &Minion = TeeProfile(false);
 	const STeeProfile &Boss = TeeProfile(true);
 	assert(Boss.m_PhysSize > Minion.m_PhysSize);
 	assert(Boss.m_VisualSize > Minion.m_VisualSize);
-	assert(Boss.m_GroundSpeed > Minion.m_GroundSpeed);
-	assert(Boss.m_AirSpeed > Minion.m_AirSpeed);
-	assert(Boss.m_MaxAirJumps > Minion.m_MaxAirJumps);
-	assert(Boss.m_HookLength > Minion.m_HookLength);
-	assert(Boss.m_NinjaDashSpeed > Minion.m_NinjaDashSpeed);
+	assert(Minion.m_GroundSpeed == TEE_GROUND_SPEED && Boss.m_GroundSpeed == TEE_GROUND_SPEED);
+	assert(Minion.m_AirSpeed == TEE_AIR_SPEED && Boss.m_AirSpeed == TEE_AIR_SPEED);
+	assert(Minion.m_MaxAirJumps == 1 && Boss.m_MaxAirJumps == 1);
+	assert(Minion.m_HookLength == TEE_HOOK_LENGTH && Boss.m_HookLength == TEE_HOOK_LENGTH);
+	assert(TeeVelocityRamp(400.0f, TEE_VELRAMP_START, TEE_VELRAMP_RANGE, TEE_VELRAMP_CURVATURE) == 1.0f);
+	assert(TeeVelocityRamp(1550.0f, TEE_VELRAMP_START, TEE_VELRAMP_RANGE, TEE_VELRAMP_CURVATURE) < 1.0f);
 
 	// 3. All 6 Teeworlds weapons (Hammer -> Ninja Katana)
 	assert(NUM_TEE_WEAPONS == 6);

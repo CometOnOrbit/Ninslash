@@ -42,6 +42,7 @@ enum ETeeStateFlags
 {
 	TEE_FLAG_BOSS = 1 << 0,
 	TEE_FLAG_NINJA_DASH = 1 << 1,
+	TEE_FLAG_AIRJUMP_USED = 1 << 2,
 };
 
 enum ETeeShotKind
@@ -86,6 +87,17 @@ constexpr float TEE_HOOK_FIRE_SPEED = 80.0f;
 constexpr float TEE_HOOK_DRAG_ACCEL = 3.0f;
 constexpr float TEE_HOOK_DRAG_SPEED = 15.0f;
 constexpr int TEE_HOOK_MAX_TICKS = 62; // ~1.25 s at 50 Hz
+constexpr float TEE_VELRAMP_START = 550.0f;
+constexpr float TEE_VELRAMP_RANGE = 2000.0f;
+constexpr float TEE_VELRAMP_CURVATURE = 1.4f;
+
+// Exact Teeworlds VelocityRamp
+inline float TeeVelocityRamp(float Value, float Start, float Range, float Curvature)
+{
+	if(Value < Start)
+		return 1.0f;
+	return 1.0f / powf(Curvature, (Value - Start) / Range);
+}
 
 struct STeeProfile
 {
@@ -112,22 +124,22 @@ struct STeeProfile
 
 inline const STeeProfile &TeeProfile(bool Boss)
 {
-	// Minion Tee: readable size & hitbox in Ninslash scale, paced to authentic Teeworlds combat feel
+	// Authentic Teeworlds 0.6/0.7 physics tuning (tuning.h); only size differs between Minion & Boss Tee
 	static const STeeProfile s_Minion = {
 		36.0f, 80.0f,
-		6.8f, 1.4f,
-		4.2f, 1.1f,
-		12.2f, 10.8f, 1,
-		340.0f, 65.0f, 2.2f, 11.0f, 55, 140,
-		24.0f, 9, 1.0f, 1.0f};
-	// Boss Tee: 1.6x larger, full Teeworlds player max speed (10.0), triple jump, agile hook & Ninja dashes
+		TEE_GROUND_SPEED, TEE_GROUND_ACCEL,
+		TEE_AIR_SPEED, TEE_AIR_ACCEL,
+		TEE_GROUND_JUMP_IMPULSE, TEE_AIR_JUMP_IMPULSE, 1,
+		TEE_HOOK_LENGTH, TEE_HOOK_FIRE_SPEED, TEE_HOOK_DRAG_ACCEL, TEE_HOOK_DRAG_SPEED, TEE_HOOK_MAX_TICKS, 130,
+		26.0f, 10, 1.0f, 1.0f};
+	// Boss Tee: 1.6x larger scale, identical Teeworlds core physics, faster weapon/hook cadence
 	static const STeeProfile s_Boss = {
 		52.0f, 128.0f,
-		10.0f, 2.0f,
-		6.0f, 1.6f,
-		13.8f, 12.2f, 2,
-		440.0f, 85.0f, 3.2f, 15.5f, 65, 65,
-		32.0f, 11, 1.35f, 0.78f};
+		TEE_GROUND_SPEED, TEE_GROUND_ACCEL,
+		TEE_AIR_SPEED, TEE_AIR_ACCEL,
+		TEE_GROUND_JUMP_IMPULSE, TEE_AIR_JUMP_IMPULSE, 1,
+		TEE_HOOK_LENGTH, TEE_HOOK_FIRE_SPEED, TEE_HOOK_DRAG_ACCEL, TEE_HOOK_DRAG_SPEED, TEE_HOOK_MAX_TICKS, 65,
+		32.0f, 10, 1.35f, 0.78f};
 	return Boss ? s_Boss : s_Minion;
 }
 

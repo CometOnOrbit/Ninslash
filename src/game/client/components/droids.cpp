@@ -728,53 +728,83 @@ void CDroids::RenderMatriarchShot(const CNetObj_BossShot *pShot, vec2 Pos, int I
 
 void CDroids::RenderTeeEnemy(const CNetObj_Droid *pPrev, const CNetObj_Droid *pCurrent, int ItemID)
 {
+	const float IntraTick = Client()->IntraGameTick();
 	const vec2 Pos = MixPos(pPrev, pCurrent);
 	const CNetObj_TeeState *pState = (const CNetObj_TeeState *)Client()->SnapFindItem(
 		IClient::SNAP_CURRENT, NETOBJTYPE_TEESTATE, ItemID);
 	const CNetObj_TeeState *pPrevState = (const CNetObj_TeeState *)Client()->SnapFindItem(
 		IClient::SNAP_PREV, NETOBJTYPE_TEESTATE, ItemID);
 
-	const float Angle = pCurrent->m_Angle / 256.0f;
+	// Exact Teeworlds players.cpp wrap-around angle interpolation
+	float PrevAngle = pPrev ? (float)pPrev->m_Angle : (float)pCurrent->m_Angle;
+	float CurAngle = (float)pCurrent->m_Angle;
+	if(PrevAngle < -pi * 128.0f && CurAngle > pi * 128.0f)
+		PrevAngle += 2.0f * pi * 256.0f;
+	else if(PrevAngle > pi * 128.0f && CurAngle < -pi * 128.0f)
+		CurAngle += 2.0f * pi * 256.0f;
+	const float Angle = mix(PrevAngle, CurAngle, IntraTick) / 256.0f;
 	const vec2 AimDir(cosf(Angle), sinf(Angle));
 
 	const int Weapon = pState ? pState->m_Weapon : TEE_WEAPON_GUN;
 	const int Emote = pState ? pState->m_Emote : EMOTE_NORMAL;
 	const int Skin = pState ? pState->m_Skin : (ItemID % NUM_TEE_SKINS);
 	const bool Grounded = pState ? (pState->m_Grounded != 0) : true;
-	const vec2 Vel = pState ? vec2(pState->m_VelX / 256.0f, pState->m_VelY / 256.0f) : vec2(0.0f, 0.0f);
+	const vec2 Vel = pState
+		? (pPrevState
+			? mix(vec2(pPrevState->m_VelX / 256.0f, pPrevState->m_VelY / 256.0f),
+				  vec2(pState->m_VelX / 256.0f, pState->m_VelY / 256.0f), IntraTick)
+			: vec2(pState->m_VelX / 256.0f, pState->m_VelY / 256.0f))
+		: vec2(0.0f, 0.0f);
 
-	// 1. Grappling hook behind the Tee
+	const bool IsBoss = pCurrent->m_Type == DROIDTYPE_BOSSTEE || (pState && (pState->m_Flags & TEE_FLAG_BOSS));
+	const bool NinjaDash = pState && (pState->m_Flags & TEE_FLAG_NINJA_DASH);
+	const bool GotAirJump = !(pState && (pState->m_Flags & TEE_FLAG_AIRJUMP_USED));
+	const STeeProfile &P = TeeProfile(IsBoss);
+
+	static const int s_aSkinImages[NUM_TEE_SKINS] = {
+		IMAGE_TEE_SKIN_0, IMAGE_TEE_SKIN_1, IMAGE_TEE_SKIN_2, IMAGE_TEE_SKIN_3,
+		IMAGE_TEE_SKIN_4, IMAGE_TEE_SKIN_5, IMAGE_TEE_SKIN_6, IMAGE_TEE_SKIN_7,
+	};
+	const int SkinImage = Weapon == TEE_WEAPON_NINJA
+		? IMAGE_TEE_SKIN_NINJA
+		: s_aSkinImages[clamp(Skin, 0, (int)NUM_TEE_SKINS - 1)];
+
+	CRenderTools::CClassicTeeRenderInfo RenderInfo;
+	RenderInfo.m_Texture = g_pData->m_aImages[SkinImage].m_Id;
+	RenderInfo.m_ColorBody = vec4(1.0f, 1.0f, 1.0f, 1.0f);
+	RenderInfo.m_ColorFeet = vec4(1.0f, 1.0f, 1.0f, 1.0f);
+	RenderInfo.m_Size = P.m_VisualSize;
+	RenderInfo.m_GotAirJump = GotAirJump;
+	RenderInfo.m_Boss = IsBoss;
+	RenderInfo.m_NinjaDash = NinjaDash;
+
+	// 1. Grappling hook + hand behind the Tee (exact Teeworlds RenderHook)
 	if(pState && pState->m_HookState != HOOK_IDLE)
 	{
 		vec2 HookPos((float)pState->m_HookX, (float)pState->m_HookY);
 		if(pPrevState && pPrevState->m_HookState != HOOK_IDLE)
-			HookPos = mix(vec2((float)pPrevState->m_HookX, (float)pPrevState->m_HookY), HookPos, Client()->IntraGameTick());
-		RenderTools()->RenderTeeworldsTeeHook(Pos, HookPos);
+			HookPos = mix(vec2((float)pPrevState->m_HookX, (float)pPrevState->m_HookY), HookPos, IntraTick);
+		RenderTools()->RenderTeeworldsTeeHook(&RenderInfo, Pos, HookPos);
 	}
 
-	// 2. Exact Teeworlds players.cpp animation state (ANIM_BASE + INAIR / WALK / IDLE + weapon swing)
+	// 2. Exact Teeworlds players.cpp animation state (ANIM_BASE + INAIR / IDLE / WALK + weapon swing)
+	const bool Stationary = fabsf(Vel.x) <= 0.1f;
+	const bool WantOtherDir = (pCurrent->m_Dir < 0 && Vel.x > 0.0f) || (pCurrent->m_Dir > 0 && Vel.x < 0.0f);
+	const float WalkTimeMagic = 100.0f;
+	const float WalkTime =
+		((Pos.x >= 0.0f) ? fmodf(Pos.x, WalkTimeMagic) : WalkTimeMagic - fmodf(-Pos.x, WalkTimeMagic)) / WalkTimeMagic;
+
 	STeeAnimState Anim;
 	Anim.SetBase();
 	if(!Grounded)
-	{
 		Anim.AddInAir(1.0f);
-	}
-	else if(fabsf(Vel.x) > 0.35f)
-	{
-		float WalkTime = fmodf(Pos.x, 100.0f) / 100.0f;
-		if(WalkTime < 0.0f)
-			WalkTime += 1.0f;
-		if(Vel.x < 0.0f)
-			WalkTime = 1.0f - WalkTime;
-		Anim.AddWalk(WalkTime, 1.0f);
-	}
-	else
-	{
+	else if(Stationary)
 		Anim.AddIdle(1.0f);
-	}
+	else if(!WantOtherDir)
+		Anim.AddWalk(WalkTime, 1.0f);
 
 	const float AttackTime = pCurrent->m_AttackTick > 0
-		? (Client()->GameTick() - pCurrent->m_AttackTick + Client()->IntraGameTick()) / (float)Client()->GameTickSpeed()
+		? (Client()->GameTick() - pCurrent->m_AttackTick + IntraTick) / (float)Client()->GameTickSpeed()
 		: -1.0f;
 	if(Weapon == TEE_WEAPON_HAMMER && AttackTime >= 0.0f)
 		Anim.AddHammerSwing(clamp(AttackTime * 5.0f, 0.0f, 1.0f), 1.0f);
@@ -796,37 +826,12 @@ void CDroids::RenderTeeEnemy(const CNetObj_Droid *pPrev, const CNetObj_Droid *pC
 			RenderTools()->Graphics()->ShaderBegin(SHADER_DAMAGE, DmgInt);
 	}
 
-	const bool IsBoss = pCurrent->m_Type == DROIDTYPE_BOSSTEE || (pState && (pState->m_Flags & TEE_FLAG_BOSS));
-	const bool NinjaDash = pState && (pState->m_Flags & TEE_FLAG_NINJA_DASH);
-	const STeeProfile &P = TeeProfile(IsBoss);
-
-	static const int s_aSkinImages[NUM_TEE_SKINS] = {
-		IMAGE_TEE_SKIN_0, IMAGE_TEE_SKIN_1, IMAGE_TEE_SKIN_2, IMAGE_TEE_SKIN_3,
-		IMAGE_TEE_SKIN_4, IMAGE_TEE_SKIN_5, IMAGE_TEE_SKIN_6, IMAGE_TEE_SKIN_7,
-	};
-	const int SkinImage = Weapon == TEE_WEAPON_NINJA
-		? IMAGE_TEE_SKIN_NINJA
-		: s_aSkinImages[clamp(Skin, 0, (int)NUM_TEE_SKINS - 1)];
-
-	CRenderTools::CClassicTeeRenderInfo RenderInfo;
-	RenderInfo.m_Texture = g_pData->m_aImages[SkinImage].m_Id;
-	RenderInfo.m_ColorBody = vec4(1.0f, 1.0f, 1.0f, 1.0f);
-	RenderInfo.m_ColorFeet = vec4(1.0f, 1.0f, 1.0f, 1.0f);
-	RenderInfo.m_Size = P.m_VisualSize;
-	RenderInfo.m_Boss = IsBoss;
-	RenderInfo.m_NinjaDash = NinjaDash;
-
 	// Exact Teeworlds draw order: weapon + hand BEHIND Tee body!
 	RenderTools()->RenderTeeworldsTeeWeapon(&Anim, &RenderInfo, Weapon, AimDir, Pos, AttackTime);
 	RenderTools()->RenderTeeworldsTee(&Anim, &RenderInfo, Emote, AimDir, Pos);
 
 	if(DmgInt > 0.0f)
 		RenderTools()->Graphics()->ShaderEnd();
-
-	if(NinjaDash)
-		m_pClient->m_pEffects->SimpleLight(Pos, vec4(0.35f, 0.90f, 1.0f, 0.85f), P.m_VisualSize * 1.9f);
-	else if(IsBoss)
-		m_pClient->m_pEffects->SimpleLight(Pos, vec4(1.0f, 0.78f, 0.25f, 0.55f), P.m_VisualSize * 1.6f);
 }
 
 void CDroids::RenderTeeShot(const CNetObj_BossShot *pShot, vec2 Pos, int ItemID)

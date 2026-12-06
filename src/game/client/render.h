@@ -319,12 +319,14 @@ class CRenderTools
 		vec4 m_ColorBody = vec4(1.0f, 1.0f, 1.0f, 1.0f);
 		vec4 m_ColorFeet = vec4(1.0f, 1.0f, 1.0f, 1.0f);
 		float m_Size = 64.0f;
+		bool m_GotAirJump = true;
 		bool m_Boss = false;
 		bool m_NinjaDash = false;
 	};
 	void RenderTeeworldsTee(const struct STeeAnimState *pAnim, const CClassicTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos);
+	void RenderTeeworldsTeeHand(const CClassicTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset);
 	void RenderTeeworldsTeeWeapon(const struct STeeAnimState *pAnim, const CClassicTeeRenderInfo *pInfo, int Weapon, vec2 Dir, vec2 Pos, float AttackTime);
-	void RenderTeeworldsTeeHook(vec2 Pos, vec2 HookPos);
+	void RenderTeeworldsTeeHook(const CClassicTeeRenderInfo *pInfo, vec2 Pos, vec2 HookPos);
 
 	void RenderWeapon(const CWeaponSpec &Weapon,
 					  vec2 Pos,

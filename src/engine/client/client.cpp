@@ -2391,6 +2391,48 @@ void CClient::Run()
 			m_aCmdConnect[0] = 0;
 		}
 
+		// handle pending headless/CLI demo video renders
+		if(m_aCmdVideoDemo[0])
+		{
+			char aDemoPath[256];
+			char aOutName[128];
+			str_copy(aDemoPath, m_aCmdVideoDemo, sizeof(aDemoPath));
+			str_copy(aOutName, m_aCmdVideoName, sizeof(aOutName));
+			int Fps = m_CmdVideoFps > 0 ? m_CmdVideoFps : 30;
+			m_aCmdVideoDemo[0] = 0;
+			m_aCmdVideoName[0] = 0;
+			m_CmdVideoFps = 0;
+			const char *pErr = DemoPlayer_Play(aDemoPath, IStorage::TYPE_ALL);
+			if(pErr || !VideoStart(aOutName, Fps))
+			{
+				m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "video", pErr ? pErr : "demo_render failed");
+				if(m_CmdVideoQuitOnFinish)
+					Quit();
+			}
+		}
+		if(m_CmdVideoQuitOnFinish && ConsumeVideoFinished())
+			Quit();
+
+		// handle pending live OpenGL video capture once online
+		if(m_aCmdLiveVideoName[0] && State() == IClient::STATE_ONLINE)
+		{
+			char aOutName[128];
+			str_copy(aOutName, m_aCmdLiveVideoName, sizeof(aOutName));
+			int Fps = m_CmdLiveVideoFps > 0 ? m_CmdLiveVideoFps : 30;
+			m_aCmdLiveVideoName[0] = 0;
+			m_CmdLiveVideoFps = 0;
+			m_LiveVideoNextFrame = 0;
+			if(!VideoStart(aOutName, Fps))
+				m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "video", "live_video failed to start");
+		}
+		if(m_Video.IsRecording() && State() != IClient::STATE_DEMOPLAYBACK && State() != IClient::STATE_ONLINE)
+		{
+			m_VideoFinished = true;
+			VideoStop();
+			if(m_CmdVideoQuitOnFinish)
+				Quit();
+		}
+
 		if(m_MouseIsFree)
 			Input()->SetMouseModes(0);
 
@@ -2860,6 +2902,23 @@ void CClient::Con_AddDemoMarker(IConsole::IResult *pResult, void *pUserData)
 	pSelf->DemoRecorder_AddDemoMarker();
 }
 
+void CClient::Con_DemoRender(IConsole::IResult *pResult, void *pUserData)
+{
+	CClient *pSelf = (CClient *)pUserData;
+	str_copy(pSelf->m_aCmdVideoDemo, pResult->GetString(0), sizeof(pSelf->m_aCmdVideoDemo));
+	str_copy(pSelf->m_aCmdVideoName, pResult->GetString(1), sizeof(pSelf->m_aCmdVideoName));
+	pSelf->m_CmdVideoFps = pResult->NumArguments() >= 3 ? pResult->GetInteger(2) : 30;
+	pSelf->m_CmdVideoQuitOnFinish = true;
+}
+
+void CClient::Con_LiveVideo(IConsole::IResult *pResult, void *pUserData)
+{
+	CClient *pSelf = (CClient *)pUserData;
+	str_copy(pSelf->m_aCmdLiveVideoName, pResult->GetString(0), sizeof(pSelf->m_aCmdLiveVideoName));
+	pSelf->m_CmdLiveVideoFps = pResult->NumArguments() >= 2 ? pResult->GetInteger(1) : 30;
+	pSelf->m_CmdVideoQuitOnFinish = true;
+}
+
 void CClient::Con_SteamLobbyCreate(IConsole::IResult *pResult, void *pUserData)
 {
 	CClient *pClient = static_cast<CClient *>(pUserData);
@@ -3319,9 +3378,9 @@ void CClient::DemoSlice(const char *pDstPath)
 
 bool CClient::VideoStart(const char *pName, int Fps)
 {
-	if(State() != IClient::STATE_DEMOPLAYBACK)
+	if(State() != IClient::STATE_DEMOPLAYBACK && State() != IClient::STATE_ONLINE)
 	{
-		m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "video", "demo playback required");
+		m_pConsole->Print(IConsole::OUTPUT_LEVEL_STANDARD, "video", "demo playback or online game required");
 		return false;
 	}
 
@@ -3359,8 +3418,11 @@ bool CClient::VideoStart(const char *pName, int Fps)
 	if(!m_Video.Start(Storage(), m_pConsole, aFilename, Width, Height, m_VideoFps))
 		return false;
 
-	m_DemoPlayer.SetSpeed(1.0f);
-	m_DemoPlayer.Unpause();
+	if(State() == IClient::STATE_DEMOPLAYBACK)
+	{
+		m_DemoPlayer.SetSpeed(1.0f);
+		m_DemoPlayer.Unpause();
+	}
 	return true;
 }
 
@@ -3405,6 +3467,17 @@ void CClient::VideoRecordFrame()
 	if(!m_Video.IsRecording())
 		return;
 
+	if(State() == IClient::STATE_ONLINE)
+	{
+		int64 Now = time_get();
+		int64 Step = time_freq() / m_VideoFps;
+		if(Step < 1)
+			Step = 1;
+		if(m_LiveVideoNextFrame != 0 && Now < m_LiveVideoNextFrame)
+			return;
+		m_LiveVideoNextFrame = Now + Step;
+	}
+
 	CImageInfo Image;
 	if(!Graphics()->CaptureFrame(&Image) || !Image.m_pData)
 	{
@@ -3432,6 +3505,9 @@ void CClient::VideoRecordFrame()
 		Disconnect();
 		return;
 	}
+
+	if(State() == IClient::STATE_ONLINE)
+		return;
 
 	int64 Step = time_freq() / m_VideoFps;
 	if(Step < 1)
@@ -3497,6 +3573,10 @@ void CClient::RegisterCommands()
 	m_pConsole->Register("record", "?s", CFGFLAG_CLIENT, Con_Record, this, "Record to the file");
 	m_pConsole->Register("stoprecord", "", CFGFLAG_CLIENT, Con_StopRecord, this, "Stop recording");
 	m_pConsole->Register("add_demomarker", "", CFGFLAG_CLIENT, Con_AddDemoMarker, this, "Add demo timeline marker");
+	m_pConsole->Register(
+		"demo_render", "ss?i", CFGFLAG_CLIENT, Con_DemoRender, this, "Render a demo file to MP4 video and quit");
+	m_pConsole->Register(
+		"live_video", "s?i", CFGFLAG_CLIENT, Con_LiveVideo, this, "Record live OpenGL gameplay directly to MP4");
 	m_pConsole->Register("add_favorite", "s", CFGFLAG_CLIENT, Con_AddFavorite, this, "Add a server as a favorite");
 	m_pConsole->Register(
 		"remove_favorite", "s", CFGFLAG_CLIENT, Con_RemoveFavorite, this, "Remove a server from favorites");

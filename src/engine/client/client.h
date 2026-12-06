@@ -91,6 +91,13 @@ class CClient : public IClient, public CDemoPlayer::IListner
 	class CVideo m_Video;
 	int m_VideoFps;
 	bool m_VideoFinished;
+	char m_aCmdVideoDemo[256];
+	char m_aCmdVideoName[128];
+	int m_CmdVideoFps;
+	bool m_CmdVideoQuitOnFinish;
+	char m_aCmdLiveVideoName[128];
+	int m_CmdLiveVideoFps;
+	int64 m_LiveVideoNextFrame;
 
 	char m_aServerAddressStr[256];
 
@@ -328,6 +335,8 @@ class CClient : public IClient, public CDemoPlayer::IListner
 	static void Con_Record(IConsole::IResult *pResult, void *pUserData);
 	static void Con_StopRecord(IConsole::IResult *pResult, void *pUserData);
 	static void Con_AddDemoMarker(IConsole::IResult *pResult, void *pUserData);
+	static void Con_DemoRender(IConsole::IResult *pResult, void *pUserData);
+	static void Con_LiveVideo(IConsole::IResult *pResult, void *pUserData);
 	static void Con_SteamLobbyCreate(IConsole::IResult *pResult, void *pUserData);
 	static void Con_SteamLobbyInvite(IConsole::IResult *pResult, void *pUserData);
 	static void Con_SteamLobbyLeave(IConsole::IResult *pResult, void *pUserData);

@@ -541,11 +541,13 @@ void CTeeEnemy::TickHook()
 			m_HookPos = pChr->m_Pos + vec2(0.0f, -12.0f);
 			const vec2 Diff = m_Pos - m_HookPos;
 			const float Dist = length(Diff);
-			if(Dist > 48.0f + P.m_PhysSize * 0.4f)
+			if(Dist > P.m_PhysSize * 1.50f)
 			{
-				const vec2 Pull = (Diff / Dist) * (IsBoss() ? 1.85f : 1.4f);
-				pChr->AddRecoil(Pull);
-				m_Vel -= Pull * 0.4f;
+				// Exact Teeworlds hook drag math (gamecore.cpp:337-343)
+				const float Accel = P.m_HookDragAccel * (Dist / P.m_HookLength);
+				const vec2 PullDir = Diff / Dist;
+				pChr->AddRecoil(PullDir * Accel * 1.5f);
+				m_Vel -= PullDir * Accel * 0.25f;
 			}
 			else
 			{
@@ -584,12 +586,17 @@ void CTeeEnemy::TickPhysics(int InputDir, bool WantJump)
 	const STeeProfile &P = Profile();
 	CCollision *pCol = GameServer()->Collision();
 	const vec2 Box(P.m_PhysSize, P.m_PhysSize);
+	const bool WasGrounded = m_Grounded;
 
 	m_Grounded = pCol->CheckPoint(m_Pos.x + P.m_PhysSize * 0.5f, m_Pos.y + P.m_PhysSize * 0.5f + 5.0f) ||
 				 pCol->CheckPoint(m_Pos.x - P.m_PhysSize * 0.5f, m_Pos.y + P.m_PhysSize * 0.5f + 5.0f);
 
 	if(m_Grounded)
+	{
+		if(!WasGrounded && m_Vel.y > 10.0f)
+			GameServer()->CreateSound(m_Pos, SOUND_BODY_LAND);
 		m_AirJumpsUsed = 0;
+	}
 
 	m_Vel.y += TEE_GRAVITY;
 
@@ -624,11 +631,98 @@ void CTeeEnemy::TickPhysics(int InputDir, bool WantJump)
 	if(m_JumpCooldown > 0)
 		m_JumpCooldown--;
 
-	const float MaxVel = IsBoss() ? 30.0f : 24.0f;
-	m_Vel.x = clamp(m_Vel.x, -MaxVel, MaxVel);
-	m_Vel.y = clamp(m_Vel.y, -MaxVel, MaxVel);
+	// Exact Teeworlds player <-> player soft collision (gamecore.cpp:315-330)
+	// Applied between Tee <-> Tee and Tee <-> Human Player
+	for(CDroid *pDroid = (CDroid *)GameWorld()->FindFirst(CGameWorld::ENTTYPE_DROID); pDroid; pDroid = (CDroid *)pDroid->TypeNext())
+	{
+		if(pDroid == this || !IsTeeDroid(pDroid->m_Type) || pDroid->m_Health <= 0)
+			continue;
+		const CTeeEnemy *pOther = static_cast<const CTeeEnemy *>(pDroid);
+		const float CombinedPhys = (P.m_PhysSize + pOther->Profile().m_PhysSize) * 0.5f;
+		const float Distance = distance(m_Pos, pOther->m_Pos);
+		if(Distance < CombinedPhys * 1.25f)
+		{
+			const vec2 Dir = Distance > 0.001f
+				? (m_Pos - pOther->m_Pos) / Distance
+				: vec2(this < pOther ? -1.0f : 1.0f, 0.0f);
+			const float a = (CombinedPhys * 1.45f - Distance);
+			float Velocity = 0.5f;
+			if(length(m_Vel) > 0.0001f)
+				Velocity = 1.0f - (dot(normalize(m_Vel), Dir) + 1.0f) / 2.0f;
+			m_Vel += Dir * a * (Velocity * 0.75f);
+			m_Vel *= 0.85f;
+		}
+	}
+	for(int i = 0; i < MAX_CLIENTS; i++)
+	{
+		CCharacter *pChr = GameServer()->GetPlayerChar(i);
+		if(!pChr || !pChr->IsAlive() || pChr->m_IsBot)
+			continue;
+		const vec2 ChrPos = pChr->m_Pos + vec2(0.0f, -12.0f);
+		const float CombinedPhys = (P.m_PhysSize + 28.0f) * 0.5f;
+		const float Distance = distance(m_Pos, ChrPos);
+		if(Distance < CombinedPhys * 1.25f && Distance > 0.001f)
+		{
+			const vec2 Dir = (m_Pos - ChrPos) / Distance;
+			const float a = (CombinedPhys * 1.45f - Distance);
+			float Velocity = 0.5f;
+			if(length(m_Vel) > 0.0001f)
+				Velocity = 1.0f - (dot(normalize(m_Vel), Dir) + 1.0f) / 2.0f;
+			m_Vel += Dir * a * (Velocity * 0.75f);
+			m_Vel *= 0.85f;
+		}
+	}
 
-	pCol->MoveBox(&m_Pos, &m_Vel, Box, 0.0f);
+	// Clamp velocity to Teeworlds sane bound
+	if(length(m_Vel) > 6000.0f)
+		m_Vel = normalize(m_Vel) * 6000.0f;
+
+	// Exact Teeworlds VelocityRamp + MoveBox (gamecore.cpp:373-380)
+	const float RampValue = TeeVelocityRamp(length(m_Vel) * 50.0f, TEE_VELRAMP_START, TEE_VELRAMP_RANGE, TEE_VELRAMP_CURVATURE);
+	m_Vel.x *= RampValue;
+
+	vec2 NewPos = m_Pos;
+	pCol->MoveBox(&NewPos, &m_Vel, Box, 0.0f);
+
+	m_Vel.x *= (1.0f / RampValue);
+
+	// Exact Teeworlds swept hard collision between Tees (gamecore.cpp:382-411)
+	const float MoveDist = distance(m_Pos, NewPos);
+	if(MoveDist > 0.001f)
+	{
+		const int End = (int)MoveDist + 1;
+		vec2 LastPos = m_Pos;
+		bool Blocked = false;
+		for(int s = 0; s < End && !Blocked; s++)
+		{
+			const float a = s / MoveDist;
+			const vec2 Pos = mix(m_Pos, NewPos, a);
+			for(CDroid *pDroid = (CDroid *)GameWorld()->FindFirst(CGameWorld::ENTTYPE_DROID); pDroid; pDroid = (CDroid *)pDroid->TypeNext())
+			{
+				if(pDroid == this || !IsTeeDroid(pDroid->m_Type) || pDroid->m_Health <= 0)
+					continue;
+				const CTeeEnemy *pOther = static_cast<const CTeeEnemy *>(pDroid);
+				const float CombinedPhys = (P.m_PhysSize + pOther->Profile().m_PhysSize) * 0.5f;
+				const float D = distance(Pos, pOther->m_Pos);
+				if(D < CombinedPhys && D >= 0.0f)
+				{
+					if(a > 0.0f)
+						m_Pos = LastPos;
+					else if(distance(NewPos, pOther->m_Pos) > D)
+						m_Pos = NewPos;
+					Blocked = true;
+					break;
+				}
+			}
+			LastPos = Pos;
+		}
+		if(!Blocked)
+			m_Pos = NewPos;
+	}
+	else
+	{
+		m_Pos = NewPos;
+	}
 
 	const float WorldW = pCol->GetWidth() * 32.0f - 32.0f;
 	const float WorldH = pCol->GetHeight() * 32.0f - 32.0f;
@@ -1068,7 +1162,9 @@ void CTeeEnemy::Snap(int SnappingClient)
 	pState->m_HookX = (int)m_HookPos.x;
 	pState->m_HookY = (int)m_HookPos.y;
 	pState->m_Grounded = m_Grounded ? 1 : 0;
-	pState->m_Flags = (IsBoss() ? TEE_FLAG_BOSS : 0) | (m_NinjaDashTicks > 0 ? TEE_FLAG_NINJA_DASH : 0);
+	pState->m_Flags = (IsBoss() ? TEE_FLAG_BOSS : 0) |
+					  (m_NinjaDashTicks > 0 ? TEE_FLAG_NINJA_DASH : 0) |
+					  (m_AirJumpsUsed > 0 ? TEE_FLAG_AIRJUMP_USED : 0);
 
 	if(!IsBoss())
 		return;

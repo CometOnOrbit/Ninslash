@@ -3662,36 +3662,74 @@ void CRenderTools::RenderLine(vec2 p1, vec2 p2, float Size, vec4 Color)
 	// Graphics()->QuadsEnd();
 }
 
-void CRenderTools::RenderTeeworldsTeeHook(vec2 Pos, vec2 HookPos)
+void CRenderTools::RenderTeeworldsTeeHand(const CClassicTeeRenderInfo *pInfo, vec2 CenterPos, vec2 Dir, float AngleOffset, vec2 PostRotOffset)
 {
-	const vec2 Diff = HookPos - Pos;
+	if(!pInfo)
+		return;
+	const float Scale = pInfo->m_Size / 64.0f;
+	const float HandBaseSize = 15.0f * Scale;
+	const vec2 Direction = length(Dir) > 0.001f ? normalize(Dir) : vec2(1.0f, 0.0f);
+	float HandAngle = atan2f(Direction.y, Direction.x) + (Direction.x < 0.0f ? -AngleOffset : AngleOffset);
+	vec2 DirX = Direction;
+	vec2 DirY(-Direction.y, Direction.x);
+	if(Direction.x < 0.0f)
+		DirY = -DirY;
+	vec2 HandPos = CenterPos + Direction + DirX * PostRotOffset.x + DirY * PostRotOffset.y;
+
+	const int SkinTex = pInfo->m_Texture >= 0 ? pInfo->m_Texture : g_pData->m_aImages[IMAGE_TEE_SKIN].m_Id;
+	Graphics()->TextureSet(SkinTex);
+	for(int Pass = 0; Pass < 2; Pass++)
+	{
+		Graphics()->QuadsBegin();
+		Graphics()->QuadsSetRotation(HandAngle);
+		SelectSprite(Pass == 0 ? SPRITE_TEE_HAND_OUTLINE : SPRITE_TEE_HAND);
+		if(Pass == 0)
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+		else
+			Graphics()->SetColor(pInfo->m_ColorBody.r, pInfo->m_ColorBody.g, pInfo->m_ColorBody.b, pInfo->m_ColorBody.a);
+		IGraphics::CQuadItem Quad(HandPos.x, HandPos.y, 2.0f * HandBaseSize, 2.0f * HandBaseSize);
+		Graphics()->QuadsDraw(&Quad, 1);
+		Graphics()->QuadsEnd();
+	}
+}
+
+void CRenderTools::RenderTeeworldsTeeHook(const CClassicTeeRenderInfo *pInfo, vec2 Pos, vec2 HookPos)
+{
+	const vec2 Diff = Pos - HookPos;
 	const float Dist = length(Diff);
 	if(Dist < 4.0f)
 		return;
 
-	const float Angle = atan2f(Diff.y, Diff.x);
+	const float Scale = pInfo ? (pInfo->m_Size / 64.0f) : 1.0f;
 	const vec2 Dir = Diff / Dist;
+	const float Angle = atan2f(Dir.y, Dir.x) + pi;
 
-	Graphics()->TextureSet(g_pData->m_aImages[IMAGE_GAME].m_Id);
+	// Exact Teeworlds players.cpp RenderHook using vanilla tee_game.png
+	Graphics()->TextureSet(g_pData->m_aImages[IMAGE_TEE_GAME].m_Id);
 	Graphics()->QuadsBegin();
 	Graphics()->QuadsSetRotation(Angle);
 	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
 
-	// Chain links from Tee to HookPos
-	SelectSprite(SPRITE_HOOK_CHAIN);
-	const float Step = 24.0f;
-	for(float f = Step; f < Dist - 12.0f; f += Step)
+	// Hook head at HookPos
+	SelectSprite(SPRITE_TEE_HOOK_HEAD);
+	IGraphics::CQuadItem Head(HookPos.x, HookPos.y, 24.0f * Scale, 16.0f * Scale);
+	Graphics()->QuadsDraw(&Head, 1);
+
+	// Hook chain links from HookPos toward Pos
+	SelectSprite(SPRITE_TEE_HOOK_CHAIN);
+	const float Step = 16.0f * Scale;
+	for(float f = Step; f < Dist; f += Step)
 	{
-		const vec2 p = Pos + Dir * f;
-		IGraphics::CQuadItem Quad(p.x, p.y, 24.0f, 16.0f);
+		const vec2 p = HookPos + Dir * f;
+		IGraphics::CQuadItem Quad(p.x, p.y, 16.0f * Scale, 16.0f * Scale);
 		Graphics()->QuadsDraw(&Quad, 1);
 	}
-
-	// Hook head at tip
-	SelectSprite(SPRITE_HOOK_HEAD);
-	IGraphics::CQuadItem Head(HookPos.x, HookPos.y, 32.0f, 16.0f);
-	Graphics()->QuadsDraw(&Head, 1);
+	Graphics()->QuadsSetRotation(0.0f);
 	Graphics()->QuadsEnd();
+
+	// Exact Teeworlds hook hand
+	if(pInfo)
+		RenderTeeworldsTeeHand(pInfo, Pos, -Dir, -pi * 0.5f, vec2(20.0f, 0.0f) * Scale);
 }
 
 void CRenderTools::RenderTeeworldsTee(const STeeAnimState *pAnim, const CClassicTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos)
@@ -3782,7 +3820,8 @@ void CRenderTools::RenderTeeworldsTee(const STeeAnimState *pAnim, const CClassic
 			}
 			else
 			{
-				Graphics()->SetColor(pInfo->m_ColorFeet.r, pInfo->m_ColorFeet.g, pInfo->m_ColorFeet.b, pInfo->m_ColorFeet.a);
+				const float cs = pInfo->m_GotAirJump ? 1.0f : 0.5f;
+				Graphics()->SetColor(pInfo->m_ColorFeet.r * cs, pInfo->m_ColorFeet.g * cs, pInfo->m_ColorFeet.b * cs, pInfo->m_ColorFeet.a);
 				SelectSprite(SPRITE_TEE_FOOT);
 			}
 			{
@@ -3885,9 +3924,11 @@ void CRenderTools::RenderTeeworldsTeeWeapon(const STeeAnimState *pAnim, const CC
 
 		if(pInfo->m_NinjaDash || (AttackTime >= 0.0f && AttackTime <= 0.18f))
 		{
+			static const int s_aNinjaMuzzles[3] = {SPRITE_TEE_NINJA_SLASH, SPRITE_TEE_NINJA_MUZZLE2, SPRITE_TEE_NINJA_MUZZLE3};
+			const int Frame = ((int)(max(0.0f, AttackTime) * 30.0f)) % 3;
 			const vec2 BurstPos = Pos - Direction * (40.0f * Scale);
 			Graphics()->QuadsSetRotation(Angle);
-			SelectSprite(SPRITE_TEE_NINJA_SLASH, 0);
+			SelectSprite(s_aNinjaMuzzles[Frame], 0);
 			DrawSprite(BurstPos.x, BurstPos.y, 160.0f * Scale);
 		}
 	}
@@ -3899,57 +3940,29 @@ void CRenderTools::RenderTeeworldsTeeWeapon(const STeeAnimState *pAnim, const CC
 		WeaponPos = Pos + Direction * (OffsetX - Recoil * 10.0f * Scale);
 		WeaponPos.y += OffsetY;
 		DrawSprite(WeaponPos.x, WeaponPos.y, VisualSize);
+
+		// Exact Teeworlds Gun / Shotgun muzzle flash (players.cpp:276-296)
+		if((Weapon == TEE_WEAPON_GUN || Weapon == TEE_WEAPON_SHOTGUN) && AttackTime >= 0.0f && (AttackTime * 50.0f) < 3.0f)
+		{
+			static const int s_aGunMuzzles[3] = {SPRITE_TEE_GUN_MUZZLE1, SPRITE_TEE_GUN_MUZZLE2, SPRITE_TEE_GUN_MUZZLE3};
+			static const int s_aShotgunMuzzles[3] = {SPRITE_TEE_SHOTGUN_MUZZLE1, SPRITE_TEE_SHOTGUN_MUZZLE2, SPRITE_TEE_SHOTGUN_MUZZLE3};
+			const int MuzzleFrame = clamp((int)(AttackTime * 50.0f), 0, 2);
+			const bool FlipY = Direction.x < 0.0f;
+			const float MuzzleOffsetX = (Weapon == TEE_WEAPON_SHOTGUN ? 70.0f : 50.0f) * Scale;
+			const float MuzzleOffsetY = 6.0f * Scale * (FlipY ? 1.0f : -1.0f);
+			const vec2 MuzzlePos = WeaponPos + Direction * MuzzleOffsetX + vec2(-Direction.y, Direction.x) * MuzzleOffsetY;
+			SelectSprite(Weapon == TEE_WEAPON_SHOTGUN ? s_aShotgunMuzzles[MuzzleFrame] : s_aGunMuzzles[MuzzleFrame],
+						 FlipY ? SPRITE_FLAG_FLIP_Y : 0);
+			DrawSprite(MuzzlePos.x, MuzzlePos.y, VisualSize);
+		}
 	}
 	Graphics()->QuadsEnd();
 
 	// Exact Teeworlds RenderTeeHand: only drawn for Gun, Shotgun, Grenade!
-	float HandAngleOffset = 0.0f;
-	vec2 HandPostOffset(0.0f, 0.0f);
-	bool DrawHand = false;
 	if(Weapon == TEE_WEAPON_GUN)
-	{
-		HandAngleOffset = -3.0f * pi / 4.0f;
-		HandPostOffset = vec2(-15.0f, 4.0f) * Scale;
-		DrawHand = true;
-	}
+		RenderTeeworldsTeeHand(pInfo, WeaponPos, Direction, -3.0f * pi / 4.0f, vec2(-15.0f, 4.0f) * Scale);
 	else if(Weapon == TEE_WEAPON_SHOTGUN)
-	{
-		HandAngleOffset = -pi / 2.0f;
-		HandPostOffset = vec2(-5.0f, 4.0f) * Scale;
-		DrawHand = true;
-	}
+		RenderTeeworldsTeeHand(pInfo, WeaponPos, Direction, -pi / 2.0f, vec2(-5.0f, 4.0f) * Scale);
 	else if(Weapon == TEE_WEAPON_GRENADE)
-	{
-		HandAngleOffset = -pi / 2.0f;
-		HandPostOffset = vec2(-4.0f, 7.0f) * Scale;
-		DrawHand = true;
-	}
-
-	if(DrawHand)
-	{
-		const float HandBaseSize = 15.0f * Scale;
-		vec2 HandPos = WeaponPos + Direction;
-		float HandAngle = Angle + (Direction.x < 0.0f ? -HandAngleOffset : HandAngleOffset);
-		vec2 DirX = Direction;
-		vec2 DirY(-Direction.y, Direction.x);
-		if(Direction.x < 0.0f)
-			DirY = -DirY;
-		HandPos += DirX * HandPostOffset.x + DirY * HandPostOffset.y;
-
-		const int SkinTex = pInfo->m_Texture >= 0 ? pInfo->m_Texture : g_pData->m_aImages[IMAGE_TEE_SKIN].m_Id;
-		Graphics()->TextureSet(SkinTex);
-		for(int Pass = 0; Pass < 2; Pass++)
-		{
-			Graphics()->QuadsBegin();
-			Graphics()->QuadsSetRotation(HandAngle);
-			SelectSprite(Pass == 0 ? SPRITE_TEE_HAND_OUTLINE : SPRITE_TEE_HAND);
-			if(Pass == 0)
-				Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
-			else
-				Graphics()->SetColor(pInfo->m_ColorBody.r, pInfo->m_ColorBody.g, pInfo->m_ColorBody.b, pInfo->m_ColorBody.a);
-			IGraphics::CQuadItem Quad(HandPos.x, HandPos.y, 2.0f * HandBaseSize, 2.0f * HandBaseSize);
-			Graphics()->QuadsDraw(&Quad, 1);
-			Graphics()->QuadsEnd();
-		}
-	}
+		RenderTeeworldsTeeHand(pInfo, WeaponPos, Direction, -pi / 2.0f, vec2(-4.0f, 7.0f) * Scale);
 }
