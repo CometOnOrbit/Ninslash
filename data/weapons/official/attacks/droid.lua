@@ -500,3 +500,47 @@ define {
     explosion_sound = 11
   },
 }
+
+-- Teeworlds Tee enemy: weapons, hook, and damage are driven by CTeeEnemy.
+define {
+  type = 25,
+  name = "tee",
+  combat = {
+    fire_rate = 200,
+    projectile_speed = 900,
+    projectile_life = 2.0,
+    projectile_damage = 0,
+    projectile_knockback = 6,
+    explosion_size = 120,
+    explosion_damage = 0,
+    cursor_weapon = 6
+  },
+  visuals = {
+    projectile_sprite = 7,
+    projectile_trace_type = -3,
+    explosion_sprite = 279,
+    explosion_sound = 11
+  },
+}
+
+-- Teeworlds Boss Tee: full arsenal (Hammer -> Ninja Katana) driven by CTeeEnemy.
+define {
+  type = 26,
+  name = "bosstee",
+  combat = {
+    fire_rate = 180,
+    projectile_speed = 1000,
+    projectile_life = 2.2,
+    projectile_damage = 0,
+    projectile_knockback = 8,
+    explosion_size = 140,
+    explosion_damage = 0,
+    cursor_weapon = 6
+  },
+  visuals = {
+    projectile_sprite = 7,
+    projectile_trace_type = -3,
+    explosion_sprite = 279,
+    explosion_sound = 11
+  },
+}

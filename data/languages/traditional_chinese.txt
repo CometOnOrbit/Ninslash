@@ -5630,3 +5630,42 @@ Offline ready
 
 Tactical Co-op & Arena Action
 == 戰術合作與競技場動作
+
+Teeworlds Tee
+== Tee
+
+Boss Tee
+== 首領Tee
+
+Tee Hammer
+== Tee 鎚子
+
+Tee Gun
+== Tee 手槍
+
+Tee Shotgun
+== Tee 霰彈槍
+
+Tee Grenade
+== Tee 榴彈砲
+
+Tee Laser
+== Tee 雷射槍
+
+Tee Ninja
+== Tee 忍者刀
+
+Purge the Tees
+== 清剿 Tee
+
+Tees spotted! Purge all Tees
+== 發現 Tee！清剿所有 Tee
+
+All Tees purged!
+== 所有 Tee 已清剿！
+
+Boss Tee has arrived!
+== 首領Tee 已降臨！
+
+Tees remaining
+== 個 Tee 剩餘

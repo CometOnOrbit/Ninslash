@@ -80,6 +80,13 @@ class CGameControllerInvasion : public IGameController
 
 	int m_BossesLeft;
 
+	int m_TeesLeft;
+	bool m_PurgeTeeBossSpawned;
+	int m_TeeSpawnTick;
+	int CountTeesAlive() const;
+	void StartPurgeTeesQuest();
+	void TickPurgeTeesQuest();
+
 	int m_NumEnemySpawnPos;
 	int m_SpawnPosRotation;
 
@@ -162,6 +169,7 @@ class CGameControllerInvasion : public IGameController
   public:
 #if defined(CONF_DEBUG)
 	void DebugBossEncounter() { ChangeQuest(QUEST_KILL_BOSS, 0.1f); }
+	void DebugPurgeTeesQuest() { ChangeQuest(QUEST_PURGE_TEES, 0.1f); }
 	void DebugBossState(char *pBuffer, int Size);
 	void DebugMakeCarrier(class CCharacter *pBot, bool Scissors);
 #endif

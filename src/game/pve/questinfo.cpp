@@ -30,6 +30,8 @@ const char *GetQuestDisplayName(int Quest)
 			return "Hold the signal point";
 		case QUEST_PUSH_FORWARD:
 			return "Push the front line";
+		case QUEST_PURGE_TEES:
+			return "Purge the Tees";
 		default:
 			return "";
 	}
@@ -101,6 +103,8 @@ const char *GetQuestStartMessage(int Quest, int WaveType)
 			return "Hold the marked signal point";
 		case QUEST_PUSH_FORWARD:
 			return "Reach the forward points";
+		case QUEST_PURGE_TEES:
+			return "Tees spotted! Purge all Tees";
 		default:
 			return "";
 	}
@@ -166,6 +170,8 @@ const char *GetQuestCompletedMessage(int Quest, int WaveType)
 			return "Signal secured";
 		case QUEST_PUSH_FORWARD:
 			return "Front line advanced";
+		case QUEST_PURGE_TEES:
+			return "All Tees purged!";
 		default:
 			return "";
 	}

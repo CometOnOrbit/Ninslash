@@ -272,7 +272,7 @@ void CDroid::TakeDamage(vec2 Force, int Dmg, const CAttackSource &Source, vec2 P
 	{
 		const bool Boss = m_Type == DROIDTYPE_BOSSCRAWLER || m_Type == DROIDTYPE_BOSSSTAR ||
 						  m_Type == DROIDTYPE_BOSSWALKER || m_Type == DROIDTYPE_BOSSSPLITTER ||
-						  m_Type == DROIDTYPE_BOSSWARDEN || m_Type == DROIDTYPE_BOSSANGLER || m_Type == DROIDTYPE_BOSSWORM ||
+						  m_Type == DROIDTYPE_BOSSWARDEN || m_Type == DROIDTYPE_BOSSANGLER || m_Type == DROIDTYPE_BOSSWORM || m_Type == DROIDTYPE_BOSSTEE ||
 						  IsIndustrialBoss(m_Type);
 		Dmg = GameServer()->m_pPveDirector->ModifyDroidDamage(Source, Dmg, Boss, this);
 	}

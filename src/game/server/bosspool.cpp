@@ -32,6 +32,7 @@
 #include <game/server/entities/droid_stormseraph.h>
 #include <game/server/entities/droid_siegemonolith.h>
 #include <game/server/entities/droid_mechworm.h>
+#include <game/server/entities/droid_tee.h>
 
 namespace
 {
@@ -149,6 +150,8 @@ CDroid *SpawnDroid(CGameWorld *pWorld, vec2 Pos, int Type)
 		case DROIDTYPE_CYCLONECRAWLER: return new CCycloneCrawler(pWorld, Pos);
 		case DROIDTYPE_MECHWORM:
 		case DROIDTYPE_BOSSWORM: return new CMechWorm(pWorld, Pos, Type);
+		case DROIDTYPE_TEE:
+		case DROIDTYPE_BOSSTEE: return new CTeeEnemy(pWorld, Pos, Type);
 		default: return 0;
 	}
 }
@@ -169,7 +172,7 @@ CDroid *SpawnBoss(CGameWorld *pWorld, vec2 Pos, int Depth, int TypeHint)
 		Type = SelectBossType(Depth);
 
 	if(Type != DROIDTYPE_BOSSSTAR && Type != DROIDTYPE_BOSSSPLITTER && Type != DROIDTYPE_BOSSWARDEN &&
-	   Type != DROIDTYPE_BOSSANGLER && Type != DROIDTYPE_BOSSWORM && !IsIndustrialBoss(Type))
+	   Type != DROIDTYPE_BOSSANGLER && Type != DROIDTYPE_BOSSWORM && Type != DROIDTYPE_BOSSTEE && !IsIndustrialBoss(Type))
 		Type = DROIDTYPE_BOSSCRAWLER;
 	return SpawnDroid(pWorld, Pos, Type);
 }
@@ -188,6 +191,7 @@ CDroid *SpawnSpecialist(CGameWorld *pWorld, vec2 Pos, int Type)
 		case DROIDTYPE_TESLASTAR:
 		case DROIDTYPE_CYCLONECRAWLER:
 		case DROIDTYPE_MECHWORM:
+		case DROIDTYPE_TEE:
 			return SpawnDroid(pWorld, Pos, Type);
 		default: return 0;
 	}
@@ -199,6 +203,7 @@ int DroidThreatCost(int Type)
 	{
 		case DROIDTYPE_SPLITCRAWLER:
 		case DROIDTYPE_KAMIKAZESTAR:
+		case DROIDTYPE_TEE:
 			return 2;
 		case DROIDTYPE_SIEGEBREAKERCRAWLER:
 		case DROIDTYPE_TEMPESTSTAR:
@@ -236,6 +241,7 @@ float DroidSoundThreat(int Type)
 		case DROIDTYPE_TEMPESTSTAR:
 		case DROIDTYPE_MENDERCRAWLER:
 		case DROIDTYPE_STALKERCRAWLER:
+		case DROIDTYPE_TEE:
 			return 2.5f;
 		case DROIDTYPE_RAILSTAR:
 		case DROIDTYPE_TESLASTAR:
@@ -243,6 +249,7 @@ float DroidSoundThreat(int Type)
 		case DROIDTYPE_MECHWORM:
 			return 3.0f;
 		case DROIDTYPE_BOSSWORM: return 9.0f;
+		case DROIDTYPE_BOSSTEE: return 8.5f;
 		default: return 1.0f;
 	}
 }
@@ -257,17 +264,25 @@ SThreatBudgetResult SpawnThreatBudgetSpecialists(CGameWorld *pWorld,
 												 int ThreatDivisor)
 {
 	SThreatBudgetResult Result = {0, 0};
-	if(!pWorld || !pSpawnPoints || NumSpawnPoints <= 0 || OrdinaryThreat < 2 || MaxEntities <= 0 || Depth < 21)
+	if(!pWorld || !pSpawnPoints || NumSpawnPoints <= 0 || OrdinaryThreat < 2 || MaxEntities <= 0 || Depth <= 10)
 		return Result;
 
 	ThreatDivisor = max(1, ThreatDivisor);
-	const int SpendLimit = min(OrdinaryThreat, max(2, OrdinaryThreat / ThreatDivisor));
+	// Gradual Tee introduction after floor 10 (1 Tee on floors 11-14, up to 2 on floors 15-20),
+	// then standard specialist budget from floor 21+.
+	const int SpendLimit = Depth < 21
+		? min(OrdinaryThreat, Depth < 15 ? 2 : 4)
+		: min(OrdinaryThreat, max(2, OrdinaryThreat / ThreatDivisor));
 	while(Result.m_EntitiesSpawned < MaxEntities && Result.m_ThreatSpent + 2 <= SpendLimit)
 	{
-		int aTypes[10];
+		int aTypes[12];
 		int NumTypes = 0;
-		aTypes[NumTypes++] = DROIDTYPE_SIEGEBREAKERCRAWLER;
-		aTypes[NumTypes++] = DROIDTYPE_SPLITCRAWLER;
+		aTypes[NumTypes++] = DROIDTYPE_TEE;
+		if(Depth >= 21)
+		{
+			aTypes[NumTypes++] = DROIDTYPE_SIEGEBREAKERCRAWLER;
+			aTypes[NumTypes++] = DROIDTYPE_SPLITCRAWLER;
+		}
 		if(Depth >= 23)
 		{
 			aTypes[NumTypes++] = DROIDTYPE_TEMPESTSTAR;

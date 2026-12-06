@@ -15,7 +15,7 @@ static int Fail;
 	} while(0)
 int main()
 {
-	CHECK(DROIDTYPE_BOSSWARDEN == 17 && DROIDTYPE_BOSSANGLER == 18 && DROIDTYPE_BOSSRAIL == 19 && NUM_DROIDTYPES == 25);
+	CHECK(DROIDTYPE_BOSSWARDEN == 17 && DROIDTYPE_BOSSANGLER == 18 && DROIDTYPE_BOSSRAIL == 19 && NUM_DROIDTYPES == 27);
 	CHECK(DROIDANIM_TURN == 10);
 	CHECK(IndustrialTurnSwitchTick() == 8 && IndustrialTurnEndTick() == 16);
 	CHECK(!IndustrialTurnFacingSwitched(7) && IndustrialTurnFacingSwitched(8));

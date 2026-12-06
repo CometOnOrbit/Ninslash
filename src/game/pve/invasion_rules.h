@@ -56,6 +56,7 @@ enum
 	INV_BUDGET_BOSS_MINIONS,
 	INV_BUDGET_ACID,
 	INV_BUDGET_TIMED,
+	INV_BUDGET_PURGE_TEES,
 };
 
 // CountMultiplier is applied once. Timed waves use 9999 as a timer sentinel.
@@ -90,6 +91,9 @@ inline int InvasionEnemyBudget(int Kind, int Level, int Players, int Theme, floa
 			break;
 		case INV_BUDGET_ACID:
 			Count = min(10, 4 + Level / 4);
+			break;
+		case INV_BUDGET_PURGE_TEES:
+			Count = min(14, max(6, 5 + Effective / 3 + (Players - 1) * 2));
 			break;
 		default:
 			break;
@@ -141,6 +145,14 @@ inline int InvasionObjectiveQuest(int Theme, int Done, int LastSlot, int Level)
 		default:
 			return QUEST_SURVIVEWAVE;
 	}
+}
+
+// Floors eligible to randomly roll the standalone "Purge the Tees" mission (after floor 20).
+inline bool InvasionAllowsPurgeTees(int Level, int Theme)
+{
+	if(Level <= 20 || Level == 30)
+		return false;
+	return Theme != INVASION_THEME_BOSS_ASSAULT && Theme != INVASION_THEME_ACID_ESCAPE;
 }
 
 #endif

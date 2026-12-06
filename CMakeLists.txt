@@ -801,9 +801,12 @@ if(NINSLASH_BUILD_TESTS)
   add_executable(ninslash_test_scissors tests/scissors.cpp)
   target_include_directories(ninslash_test_scissors PRIVATE ${PROJECT_SOURCE_DIR}/src)
   add_test(NAME scissors COMMAND ninslash_test_scissors)
+  add_executable(ninslash_test_tee_enemy tests/tee_enemy.cpp "${PROJECT_BINARY_DIR}/src/generated/protocol.h")
+  target_include_directories(ninslash_test_tee_enemy PRIVATE ${PROJECT_BINARY_DIR}/src ${PROJECT_SOURCE_DIR}/src)
+  add_test(NAME tee_enemy COMMAND ninslash_test_tee_enemy)
 
   enable_testing()
-  set(NINSLASH_TEST_TARGETS ninslash_test_industrial_boss ninslash_test_skitter_matriarch ninslash_test_boss_v5 ninslash_test_mech_worm ninslash_test_flail ninslash_test_scissors)
+  set(NINSLASH_TEST_TARGETS ninslash_test_industrial_boss ninslash_test_skitter_matriarch ninslash_test_boss_v5 ninslash_test_mech_worm ninslash_test_flail ninslash_test_scissors ninslash_test_tee_enemy)
   add_executable(ninslash_weapon_balance
     tools/weapon_balance.cpp
     $<TARGET_OBJECTS:game-shared>
@@ -1707,6 +1710,8 @@ set_src(GAME_SERVER GLOB_RECURSE src/game/server
   entities/droid_stalkercrawler.h
   entities/droid_star.cpp
   entities/droid_star.h
+  entities/droid_tee.cpp
+  entities/droid_tee.h
   entities/droid_tempeststar.cpp
   entities/droid_tempeststar.h
   entities/droid_teslastar.cpp

@@ -13,6 +13,9 @@
 
 #include <map>
 
+// Legacy name from Teeworlds: in Ninslash this describes the humanoid character rig
+// rendered by CRenderTools::RenderPlayer, NOT a classic Teeworlds Tee.
+// For the actual Teeworlds Tee enemy, see CClassicTeeRenderInfo & RenderTeeworldsTee.
 class CTeeRenderInfo
 {
   public:
@@ -308,6 +311,20 @@ class CRenderTools
 
 	// render player with custom info (teesplatter, bounciness etc...)
 	void RenderPlayer(class CPlayerInfo *PlayerInfo, CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos);
+
+	// Classic Teeworlds Tee rendering (authentic round Tee + classic weapons + grappling hook)
+	struct CClassicTeeRenderInfo
+	{
+		int m_Texture = -1;
+		vec4 m_ColorBody = vec4(1.0f, 1.0f, 1.0f, 1.0f);
+		vec4 m_ColorFeet = vec4(1.0f, 1.0f, 1.0f, 1.0f);
+		float m_Size = 64.0f;
+		bool m_Boss = false;
+		bool m_NinjaDash = false;
+	};
+	void RenderTeeworldsTee(const struct STeeAnimState *pAnim, const CClassicTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos);
+	void RenderTeeworldsTeeWeapon(const struct STeeAnimState *pAnim, const CClassicTeeRenderInfo *pInfo, int Weapon, vec2 Dir, vec2 Pos, float AttackTime);
+	void RenderTeeworldsTeeHook(vec2 Pos, vec2 HookPos);
 
 	void RenderWeapon(const CWeaponSpec &Weapon,
 					  vec2 Pos,

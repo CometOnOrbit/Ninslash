@@ -5,6 +5,7 @@
 #include "droid_stormseraph.h"
 #include "droid_siegemonolith.h"
 #include "droid_mechworm.h"
+#include "droid_tee.h"
 #include "pickup.h"
 #include "weapon.h"
 #include <game/server/bosspool.h>
@@ -663,7 +664,7 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 			if(!g_Config.m_Debug || !G->m_pController || !G->m_pController->IsCoop())
 				return;
 			const int K = pResult->GetInteger(0), CID = pResult->GetInteger(1);
-			if(K < 0 || K >= 6 || CID < 0 || CID >= MAX_CLIENTS)
+			if(K < 0 || K > 7 || CID < 0 || CID >= MAX_CLIENTS)
 				return;
 			auto *C = G->GetPlayerChar(CID);
 			if(!C || !C->IsAlive())
@@ -681,6 +682,17 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 				return;
 			}
 			char Buf[256];
+			if(K == 6 || K == 7)
+			{
+				// Slot 6: minion Teeworlds Tee, Slot 7: Boss Teeworlds Tee (all 6 weapons + high mobility).
+				auto *T = new CTeeEnemy(&G->m_World, Safe, K == 7 ? DROIDTYPE_BOSSTEE : DROIDTYPE_TEE);
+				const vec2 PlayerPos = Safe + vec2(260, 0);
+				if(!G->Collision()->TestBox(PlayerPos, vec2(28, 56)))
+					C->Teleport(PlayerPos);
+				T->DebugState(Buf, sizeof(Buf));
+				G->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "ib_test", Buf);
+				return;
+			}
 			if(K >= 4)
 			{
 				// Slots 4/5: mech worm and its boss form. It drops from here into the ground.
@@ -754,7 +766,7 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 			for(auto *E = G->m_World.FindFirst(CGameWorld::ENTTYPE_DROID); E; E = E->TypeNext())
 			{
 				auto *D = static_cast<CDroid *>(E);
-				if(IsIndustrialBoss(D->m_Type) || IsMechWorm(D->m_Type))
+				if(IsIndustrialBoss(D->m_Type) || IsMechWorm(D->m_Type) || IsTeeDroid(D->m_Type))
 					D->TakeDamage(vec2(0, 0),
 								  clamp(R->GetInteger(0), 0, 1000000),
 								  CAttackSource::PlayerWeapon(CID, CWeaponCatalog::Static(SW_GUN1)),
@@ -791,11 +803,13 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 			for(auto *E = G->m_World.FindFirst(CGameWorld::ENTTYPE_DROID); E; E = E->TypeNext())
 			{
 				auto *D = static_cast<CDroid *>(E);
-				if(!IsIndustrialBoss(D->m_Type) && !IsMechWorm(D->m_Type))
+				if(!IsIndustrialBoss(D->m_Type) && !IsMechWorm(D->m_Type) && !IsTeeDroid(D->m_Type))
 					continue;
 				++Count;
 				char Buf[256];
-				if(IsMechWorm(D->m_Type))
+				if(IsTeeDroid(D->m_Type))
+					static_cast<CTeeEnemy *>(D)->DebugState(Buf, sizeof(Buf));
+				else if(IsMechWorm(D->m_Type))
 					static_cast<CMechWorm *>(D)->DebugState(Buf, sizeof(Buf));
 				else if(D->m_Type == DROIDTYPE_BOSSRAIL)
 					static_cast<CSkitterMatriarch *>(D)->DebugState(Buf, sizeof(Buf));
@@ -932,5 +946,19 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 		pGame,
 		"DEBUG ONLY: weapon 0=flail 1=scissors; mode 0=make nearest bot a carrier, 1=snip carriers dead as client, "
 		"2=walk client onto the dropped weapon, 3=equip it, 4=snip the nearest other bot dead in front of the client");
+	pGame->Console()->Register(
+		"inv_test_purge_tees",
+		"",
+		CFGFLAG_SERVER,
+		[](IConsole::IResult *, void *U)
+		{
+			auto *G = static_cast<CGameContext *>(U);
+			auto *pInvasion = dynamic_cast<CGameControllerInvasion *>(G->m_pController);
+			if(!g_Config.m_Debug || !pInvasion)
+				return;
+			pInvasion->DebugPurgeTeesQuest();
+		},
+		pGame,
+		"DEBUG ONLY: start the Purge the Tees quest immediately in Invasion");
 }
 #endif

@@ -231,3 +231,226 @@ weapon.define {
     static_sprite = 641,
   },
 }
+
+-- Classic Teeworlds weapons dropped by Teeworlds Tee enemies in Invasion mode.
+weapon.define {
+  id = "official:static:tee_hammer",
+  schema = 4,
+  behavior = {"melee", "hammer_impact"},
+  kind = weapon.kind.static,
+  static_type = weapon.static.tee_hammer,
+  max_level = 0,
+
+  combat_template = weapon.combat.melee,
+  visual_template = weapon.visual.melee_small,
+
+  combat = {
+    fire_rate = 300,
+    full_auto = true,
+    projectile_damage = 38,
+    projectile_knockback = 12,
+    melee_hit_radius = 48,
+    ai_attack_range = 80,
+    cursor_weapon = weapon.curve.cycle {1, 7, 3, 9, 5},
+    cost = 10,
+    auto_pick = true,
+  },
+  visuals = {
+    visual_size = {4, 3},
+    render_offset = {6, -4},
+    projectile_offset = {32, -4},
+    fire_sound = 5,
+  },
+}
+
+weapon.define {
+  id = "official:static:tee_gun",
+  schema = 4,
+  behavior = {"compact_gun_hands", "impact_spark"},
+  kind = weapon.kind.static,
+  static_type = weapon.static.tee_gun,
+  max_level = 0,
+
+  combat_template = weapon.combat.projectile,
+  visual_template = weapon.visual.compact_weapon,
+
+  combat = {
+    fire_rate = 180,
+    full_auto = true,
+    max_ammo = 0,
+    uses_ammo = false,
+    projectile_spread = 0.03,
+    projectile_speed = 1400,
+    projectile_curvature = 1.25,
+    projectile_life = 1.6,
+    projectile_damage = 22,
+    projectile_knockback = 3,
+    ai_attack_range = 650,
+    cursor_weapon = weapon.curve.cycle {5, 1, 7, 3, 9},
+    cost = 10,
+    auto_pick = true,
+  },
+  visuals = {
+    visual_size = {4, 2},
+    render_offset = {16, -6},
+    muzzle_offset = {22, -5},
+    projectile_offset = {34, -12},
+    render_recoil = 12,
+    projectile_size = 0.85,
+    projectile_trace_type = 4,
+    fire_sound = 0,
+  },
+}
+
+weapon.define {
+  id = "official:static:tee_shotgun",
+  schema = 4,
+  behavior = {"impact_spark"},
+  kind = weapon.kind.static,
+  static_type = weapon.static.tee_shotgun,
+  max_level = 0,
+
+  combat_template = weapon.combat.projectile,
+  visual_template = weapon.visual.compact_weapon,
+
+  combat = {
+    fire_rate = 520,
+    full_auto = true,
+    max_ammo = 20,
+    uses_ammo = true,
+    shot_spread = 5,
+    projectile_spread = 0.09,
+    projectile_speed = 1450,
+    projectile_curvature = 1.25,
+    projectile_life = 0.4,
+    projectile_damage = 16,
+    projectile_knockback = 5,
+    weapon_knockback = 4,
+    ai_attack_range = 420,
+    cursor_weapon = weapon.curve.cycle {3, 9, 5, 1, 7},
+    cost = 15,
+    auto_pick = true,
+  },
+  visuals = {
+    visual_size = {8, 2},
+    render_offset = {14, -6},
+    muzzle_offset = {32, -5},
+    projectile_offset = {42, -12},
+    render_recoil = 16,
+    projectile_size = 0.75,
+    projectile_trace_type = 4,
+    fire_sound = 1,
+  },
+}
+
+weapon.define {
+  id = "official:static:tee_grenade",
+  schema = 4,
+  behavior = {"explosion_smoke"},
+  kind = weapon.kind.static,
+  static_type = weapon.static.tee_grenade,
+  max_level = 0,
+
+  combat_template = weapon.combat.projectile,
+  visual_template = weapon.visual.compact_weapon,
+
+  combat = {
+    fire_rate = 540,
+    full_auto = true,
+    max_ammo = 15,
+    uses_ammo = true,
+    projectile_speed = 1050,
+    projectile_curvature = 7.0,
+    projectile_life = 2.0,
+    projectile_damage = 24,
+    explosive_projectile = true,
+    explosion_size = 180,
+    explosion_damage = 68,
+    projectile_knockback = 9,
+    weapon_knockback = 5,
+    ai_attack_range = 600,
+    cursor_weapon = weapon.curve.cycle {7, 3, 9, 5, 1},
+    cost = 18,
+    auto_pick = true,
+  },
+  visuals = {
+    visual_size = {7, 2},
+    render_offset = {14, -6},
+    muzzle_offset = {30, -5},
+    projectile_offset = {40, -12},
+    render_recoil = 16,
+    projectile_size = 1.6,
+    projectile_sprite = 13,
+    projectile_trace_type = 7,
+    fire_sound = 4,
+    explosion_sound = 11,
+  },
+}
+
+weapon.define {
+  id = "official:static:tee_rifle",
+  schema = 4,
+  behavior = {},
+  kind = weapon.kind.static,
+  static_type = weapon.static.tee_rifle,
+  max_level = 0,
+
+  combat_template = weapon.combat.projectile,
+  visual_template = weapon.visual.compact_weapon,
+
+  combat = {
+    fire_rate = 760,
+    full_auto = true,
+    max_ammo = 15,
+    uses_ammo = true,
+    projectile_life = 0.5,
+    laser_weapon = true,
+    aimline = true,
+    laser_range = 800,
+    projectile_damage = 75,
+    projectile_knockback = 6,
+    ai_attack_range = 750,
+    cursor_weapon = weapon.curve.cycle {9, 5, 1, 7, 3},
+    cost = 20,
+    auto_pick = true,
+  },
+  visuals = {
+    visual_size = {7, 3},
+    render_offset = {14, -6},
+    muzzle_offset = {30, -5},
+    projectile_offset = {40, -12},
+    render_recoil = 14,
+    fire_sound = 12,
+  },
+}
+
+weapon.define {
+  id = "official:static:tee_ninja",
+  schema = 4,
+  behavior = {"melee", "hammer_impact"},
+  kind = weapon.kind.static,
+  static_type = weapon.static.tee_ninja,
+  max_level = 0,
+
+  combat_template = weapon.combat.melee,
+  visual_template = weapon.visual.melee_small,
+
+  combat = {
+    fire_rate = 400,
+    full_auto = true,
+    projectile_damage = 64,
+    projectile_knockback = 10,
+    melee_hit_radius = 62,
+    weapon_knockback = -18,
+    ai_attack_range = 160,
+    cursor_weapon = weapon.curve.cycle {5, 1, 7, 3, 9},
+    cost = 22,
+    auto_pick = true,
+  },
+  visuals = {
+    visual_size = {8, 2},
+    render_offset = {12, -4},
+    projectile_offset = {40, -4},
+    fire_sound = 7,
+  },
+}

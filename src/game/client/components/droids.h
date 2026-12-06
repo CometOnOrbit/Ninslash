@@ -13,6 +13,8 @@ class CDroids : public CComponent
 	void RenderMatriarch(const CNetObj_Droid *pPrev, const CNetObj_Droid *pCurrent, int ItemID);
 	void RenderMatriarchShot(const CNetObj_BossShot *pShot, vec2 Pos, int ItemID);
 	void RenderWorm(const CNetObj_Droid *pPrev, const CNetObj_Droid *pCurrent, int ItemID);
+	void RenderTeeEnemy(const CNetObj_Droid *pPrev, const CNetObj_Droid *pCurrent, int ItemID);
+	void RenderTeeShot(const CNetObj_BossShot *pShot, vec2 Pos, int ItemID);
 	void RenderBossV5(const CNetObj_Droid *pPrev, const CNetObj_Droid *pCurrent, int ItemID);
 	void RenderBossV5Shot(const CNetObj_BossShot *pShot, vec2 Pos, int ItemID);
 	void BeginBossV5Frame();

@@ -34,7 +34,7 @@ Damagetypes = ["NORMAL", "FLAME", "ELECTRIC", "FLUID"]
 Droidstatus = ["IDLE", "HURT", "ELECTRIC", "TERMINATED", "STEALTH"]
 Droidtype = ["WALKER", "STAR", "CRAWLER", "BOSSCRAWLER", "FLY", "BOSSSTAR", "BOSSWALKER", "BOSSSPLITTER",
 	"SIEGEBREAKERCRAWLER", "TEMPESTSTAR", "SPLITCRAWLER", "KAMIKAZESTAR", "RAILSTAR",
-	"MENDERCRAWLER", "STALKERCRAWLER", "TESLASTAR", "CYCLONECRAWLER", "BOSSWARDEN", "BOSSANGLER", "BOSSRAIL", "BOSSBULKHEAD", "BOSSARC", "BOSSVAULT", "MECHWORM", "BOSSWORM"]
+	"MENDERCRAWLER", "STALKERCRAWLER", "TESLASTAR", "CYCLONECRAWLER", "BOSSWARDEN", "BOSSANGLER", "BOSSRAIL", "BOSSBULKHEAD", "BOSSARC", "BOSSVAULT", "MECHWORM", "BOSSWORM", "TEE", "BOSSTEE"]
 Buildingtype = ["NONE", "SAWBLADE", "MINE1", "MINE2", "BARREL", "BARREL2", "BARREL3", "TURRET", "LAZER", "POWERUPPER",
 	"BASE", "STAND", "FLAMETRAP", "JUMPPAD", "SWITCH", "DOOR1", "GENERATOR", "POWERBARREL", "POWERBARREL2",
 	"LIGHTNINGWALL", "LIGHTNINGWALL2", "REACTOR", "REACTOR_DESTROYED", "TESLACOIL", "SCREEN", "SHOP", "PVE_SHIELD_NODE"]
@@ -293,7 +293,7 @@ Objects = [
 		NetIntAny("m_Angle"),
 		NetIntRange("m_AttackTick", 0, 'max_int'),
 
-		NetIntRange("m_Type", 0, 17),
+		NetIntRange("m_Type", 0, 'NUM_DROIDTYPES-1'),
 		NetIntRange("m_Status", 0, 16),
 		NetIntRange("m_Anim", 0, 10),
 		NetIntRange("m_Dir", -1, 1),
@@ -725,7 +725,8 @@ Objects = [
 		NetIntAny("m_ArmY"),
 	]),
 
-	# Boss projectile: 0 warden rocket, 1 angler bubble mine, 2-9 industrial, 10-12 matriarch glob/puddle/egg.
+	# Boss projectile: 0 warden rocket, 1 angler bubble mine, 2-9 industrial, 10-12 matriarch glob/puddle/egg,
+	# 13 tee gun bullet, 14 tee shotgun pellet, 15 tee grenade.
 	# Velocity is px/tick * 100 (matriarch puddles/eggs carry their timers there instead).
 	NetObject("BossShot", [
 		NetIntAny("m_X"),
@@ -733,6 +734,20 @@ Objects = [
 		NetIntAny("m_VelX"),
 		NetIntAny("m_VelY"),
 		NetIntRange("m_Kind", 0, 15),
+	]),
+
+	# Classic Teeworlds Tee enemy state, snapped with the same ID as its Droid item.
+	NetObject("TeeState", [
+		NetIntAny("m_VelX"),
+		NetIntAny("m_VelY"),
+		NetIntRange("m_Weapon", 0, 5),
+		NetIntRange("m_Emote", 0, 5),
+		NetIntRange("m_Skin", 0, 7),
+		NetIntRange("m_HookState", -1, 5),
+		NetIntAny("m_HookX"),
+		NetIntAny("m_HookY"),
+		NetIntRange("m_Grounded", 0, 1),
+		NetIntRange("m_Flags", 0, 15),
 	]),
 
 	# Scissors kill: the victim's ESeverPart (src/game/scissors.h) flies off towards m_Angle (degrees).

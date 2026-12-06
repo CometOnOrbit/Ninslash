@@ -20,6 +20,7 @@ enum Quests
 	QUEST_EXTRACT,
 	QUEST_HOLD_ZONE = 12,
 	QUEST_PUSH_FORWARD,
+	QUEST_PURGE_TEES,
 };
 
 enum WaveTypes

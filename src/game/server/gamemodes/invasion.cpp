@@ -15,6 +15,7 @@
 #include <game/server/entities/weapon.h>
 #include <game/server/entities/building.h>
 #include <game/server/entities/droid.h>
+#include <game/server/entities/droid_tee.h>
 #include <game/server/bosspool.h>
 #include <game/server/entities/radar.h>
 #include <game/server/entities/turret.h>
@@ -248,6 +249,9 @@ CGameControllerInvasion::CGameControllerInvasion(class CGameContext *pGameServer
 	m_QuestWaveSize = 0;
 	m_QuestWaveEndTick = 0;
 	m_Quest = QUEST_NONE;
+	m_TeesLeft = 0;
+	m_PurgeTeeBossSpawned = false;
+	m_TeeSpawnTick = 0;
 	m_NextQuest = QUEST_NONE;
 	m_QuestChangeTick = 0;
 	m_QuestProgressCounter = 0;
@@ -961,8 +965,14 @@ void CGameControllerInvasion::SpawnBosses(int Count)
 		}
 		int TypeHint = -1;
 		if(m_LevelTheme == INVASION_THEME_BOSS_ASSAULT)
-			TypeHint = m_MapTemplate != INV_MAP_UNKNOWN ? MilestoneBossForMapBand(m_MapTemplate) :
-                (m_MapBiome == PVE_BIOME_BLUE_PLANET ? DROIDTYPE_BOSSANGLER : DROIDTYPE_BOSSWARDEN);
+		{
+			// Boss Tee appears as a milestone boss only after floor 30 (floor 40, 50, 60...).
+			if(g_Config.m_SvMapGenLevel > 30 && g_Config.m_SvMapGenLevel % 10 == 0 && frandom() < 0.40f)
+				TypeHint = DROIDTYPE_BOSSTEE;
+			else
+				TypeHint = m_MapTemplate != INV_MAP_UNKNOWN ? MilestoneBossForMapBand(m_MapTemplate) :
+					(m_MapBiome == PVE_BIOME_BLUE_PLANET ? DROIDTYPE_BOSSANGLER : DROIDTYPE_BOSSWARDEN);
+		}
 		else if(m_MapTemplate != INV_MAP_UNKNOWN)
 			TypeHint = InvasionRegionalBossType(m_MapTemplate);
 		CDroid *pBoss = SpawnBoss(&GameServer()->m_World, p, g_Config.m_SvMapGenLevel, TypeHint);
@@ -980,6 +990,79 @@ void CGameControllerInvasion::SpawnBosses(int Count)
 int CGameControllerInvasion::CountBossesAlive() const
 {
 	return CountAliveBosses(&GameServer()->m_World);
+}
+
+int CGameControllerInvasion::CountTeesAlive() const
+{
+	int Count = 0;
+	for(CEntity *pEnt = GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_DROID); pEnt; pEnt = pEnt->TypeNext())
+	{
+		CDroid *pDroid = static_cast<CDroid *>(pEnt);
+		if(IsTeeDroid(pDroid->m_Type) && pDroid->m_Health > 0)
+			Count++;
+	}
+	return Count;
+}
+
+void CGameControllerInvasion::StartPurgeTeesQuest()
+{
+	const int Level = max(1, g_Config.m_SvMapGenLevel);
+	const int Players = max(1, CountHumans());
+	m_TeesLeft = InvasionEnemyBudget(INV_BUDGET_PURGE_TEES, Level, Players, m_LevelTheme, InvasionCountScale(GameServer()));
+	m_PurgeTeeBossSpawned = true; // Boss Tee is reserved for 10th-floor milestone bosses
+	m_TeeSpawnTick = Server()->Tick();
+
+	// Spawn a balanced squad of minion Tees (all 6 Teeworlds weapon variants)
+	const int Initial = min(m_TeesLeft, 6);
+	for(int i = 0; i < Initial; i++)
+	{
+		const vec2 SpawnPos = GetBotSpawnPos() + vec2(0.0f, -24.0f);
+		const int WeaponVariant = i % NUM_TEE_WEAPONS;
+		new CTeeEnemy(&GameServer()->m_World, SpawnPos, DROIDTYPE_TEE, WeaponVariant);
+		m_TeesLeft--;
+	}
+	m_QuestProgressCounter = m_TeesLeft + CountTeesAlive();
+}
+
+void CGameControllerInvasion::TickPurgeTeesQuest()
+{
+	const int Alive = CountTeesAlive();
+
+	// Reinforce minion Tees steadily until the squad budget is spent
+	if(m_TeesLeft > 0 && Alive < 6 && Server()->Tick() >= m_TeeSpawnTick)
+	{
+		const vec2 SpawnPos = GetBotSpawnPos() + vec2(0.0f, -24.0f);
+		new CTeeEnemy(&GameServer()->m_World, SpawnPos, DROIDTYPE_TEE);
+		m_TeesLeft--;
+		m_TeeSpawnTick = Server()->Tick() + Server()->TickSpeed() * 2;
+	}
+
+	// Point enemy radar at an alive Tee so players never lose track of stragglers
+	if(m_pEnemySpawn)
+	{
+		CDroid *pTracked = 0;
+		for(CEntity *pEnt = GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_DROID); pEnt; pEnt = pEnt->TypeNext())
+		{
+			CDroid *pDroid = static_cast<CDroid *>(pEnt);
+			if(!IsTeeDroid(pDroid->m_Type) || pDroid->m_Health <= 0)
+				continue;
+			pTracked = pDroid;
+			break;
+		}
+		if(pTracked)
+			m_pEnemySpawn->Activate(pTracked->m_Pos);
+		else
+			m_pEnemySpawn->Deactivate();
+	}
+
+	const int NowAlive = CountTeesAlive();
+	m_QuestProgressCounter = max(0, m_TeesLeft) + NowAlive;
+	if(m_TeesLeft <= 0 && NowAlive <= 0)
+	{
+		if(m_pEnemySpawn)
+			m_pEnemySpawn->Deactivate();
+		CompleteCurrentQuest();
+	}
 }
 
 bool CGameControllerInvasion::IsObjectiveTarget(bool Boss) const
@@ -1553,6 +1636,13 @@ void CGameControllerInvasion::QueueNextObjectiveQuest()
 		return;
 	}
 
+	// Randomly roll the standalone "Purge the Tees" mission instead of a fixed cadence.
+	if(InvasionAllowsPurgeTees(g_Config.m_SvMapGenLevel, m_LevelTheme) && frandom() < 0.28f)
+	{
+		ChangeQuest(QUEST_PURGE_TEES, INV_QUEST_QUEUE_TIME);
+		return;
+	}
+
 	Next = InvasionObjectiveQuest(m_LevelTheme, Done, LastSlot, g_Config.m_SvMapGenLevel);
 	if(m_LevelTheme == INVASION_THEME_STANDARD_WAVE)
 		m_ForcedWaveType = 1 + (g_Config.m_SvMapGenLevel / 7) % (NUM_WAVES - 1);
@@ -1808,6 +1898,8 @@ void CGameControllerInvasion::Tick()
 
 			if(m_Quest == QUEST_SURVIVEWAVE || m_Quest == QUEST_SURVIVEWAVETIME)
 				SpawnNewWave();
+			else if(m_Quest == QUEST_PURGE_TEES)
+				StartPurgeTeesQuest();
 			else if(m_Quest == QUEST_PUSH_FORWARD)
 			{
 				if(!m_PushForwardActive || m_PushPointCount < 2)
@@ -1949,6 +2041,9 @@ void CGameControllerInvasion::Tick()
 				CompleteCurrentQuest();
 			}
 		}
+
+		if(m_Quest == QUEST_PURGE_TEES)
+			TickPurgeTeesQuest();
 
 		if(m_Quest == QUEST_DEFEND)
 		{

@@ -520,9 +520,10 @@ void CHud::RenderObjective()
 		char aDetail[96];
 		aDetail[0] = 0;
 		if(Quest == QUEST_KILLREMAININGENEMIES || Quest == QUEST_SURVIVEWAVE || Quest == QUEST_KILL_BOSS ||
-		   Quest == QUEST_HORDE)
+		   Quest == QUEST_HORDE || Quest == QUEST_PURGE_TEES)
 		{
-			const char *pText = Quest == QUEST_KILL_BOSS ? Localize("bosses remaining") : Localize("enemies remaining");
+			const char *pText = Quest == QUEST_KILL_BOSS ? Localize("bosses remaining") :
+				(Quest == QUEST_PURGE_TEES ? Localize("Tees remaining") : Localize("enemies remaining"));
 			str_format(aDetail, sizeof(aDetail), "%d %s", QuestProgressCounter, pText);
 		}
 		else if(Quest == QUEST_SURVIVEWAVETIME || Quest == QUEST_DEFEND || Quest == QUEST_HOLD_ZONE)
@@ -679,7 +680,9 @@ void CHud::RenderBossBar()
 	const bool Seraph = pDroid && pDroid->m_Type == DROIDTYPE_BOSSARC;
 	const bool Monolith = pDroid && pDroid->m_Type == DROIDTYPE_BOSSVAULT;
 	const bool Worm = pDroid && pDroid->m_Type == DROIDTYPE_BOSSWORM;
-	const char *pName = Worm ? Localize("Mech Worm") :
+	const bool BossTee = pDroid && pDroid->m_Type == DROIDTYPE_BOSSTEE;
+	const char *pName = BossTee ? Localize("Boss Tee") :
+		Worm ? Localize("Mech Worm") :
 		Matriarch ? Localize("Skitter Matriarch") :
 		Strider ? Localize("Bastion Strider") :
 		Seraph ? Localize("Storm Seraph") :
@@ -704,7 +707,7 @@ void CHud::RenderBossBar()
 	const vec4 Danger = CMenus::ThemeDanger();
 	const vec4 Text = CMenus::ThemeText();
 	const float W = min(244.0f, m_Width * 0.52f);
-	const float H = Worm ? 23.0f : 35.0f;
+	const float H = (Worm || BossTee) ? 23.0f : 35.0f;
 	const float X = (m_Width - W) * 0.5f;
 	const float Y = m_pClient->Survival() ? 30.0f : 23.0f;
 	CUIRect Shadow = {X + 1.0f, Y + 1.4f, W, H};
