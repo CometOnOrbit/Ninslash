@@ -35,6 +35,11 @@ class CProjectile : public CEntity
 				int Penetration = 0);
 
 	vec2 GetPos(float Time);
+	vec2 CurrentPos();
+	vec2 CurrentVel() const { return m_Direction * (m_Speed / 50.0f); }
+	int Owner() const { return m_Owner; }
+	bool IsParried() const { return m_Parried; }
+	bool TryParry(int NewOwner, const CAttackSource &NewSource, vec2 NewDir);
 	void FillInfo(CNetObj_Projectile *pProj);
 
 	bool Bounce(vec2 Pos, int Collision);
@@ -75,6 +80,7 @@ class CProjectile : public CEntity
 	class CDroid *m_pPenetratedDroid;
 
 	bool m_SkipCollision;
+	bool m_Parried;
 
 	void UpdateStats();
 

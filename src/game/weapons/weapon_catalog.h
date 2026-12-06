@@ -97,6 +97,11 @@ enum EWeaponBehaviorFlag : uint64_t
 	WEAPON_BEHAVIOR_VISION_GRENADE = 1u << 31,
 	WEAPON_BEHAVIOR_FLAIL = 1ull << 32,
 	WEAPON_BEHAVIOR_SCISSORS = 1ull << 33,
+	WEAPON_BEHAVIOR_BOOMERANG = 1ull << 34,
+	WEAPON_BEHAVIOR_HARPOON = 1ull << 35,
+	WEAPON_BEHAVIOR_CRYO = 1ull << 36,
+	WEAPON_BEHAVIOR_PARRY = 1ull << 37,
+	WEAPON_BEHAVIOR_SAWBLADE = 1ull << 38,
 };
 
 // Validated by the Lua behavior tag. This distinguishes the two vision

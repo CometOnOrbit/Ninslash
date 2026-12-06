@@ -804,9 +804,12 @@ if(NINSLASH_BUILD_TESTS)
   add_executable(ninslash_test_tee_enemy tests/tee_enemy.cpp "${PROJECT_BINARY_DIR}/src/generated/protocol.h")
   target_include_directories(ninslash_test_tee_enemy PRIVATE ${PROJECT_BINARY_DIR}/src ${PROJECT_SOURCE_DIR}/src)
   add_test(NAME tee_enemy COMMAND ninslash_test_tee_enemy)
+  add_executable(ninslash_test_special_weapons tests/special_weapons.cpp)
+  target_include_directories(ninslash_test_special_weapons PRIVATE ${PROJECT_SOURCE_DIR}/src)
+  add_test(NAME special_weapons COMMAND ninslash_test_special_weapons)
 
   enable_testing()
-  set(NINSLASH_TEST_TARGETS ninslash_test_industrial_boss ninslash_test_skitter_matriarch ninslash_test_boss_v5 ninslash_test_mech_worm ninslash_test_flail ninslash_test_scissors ninslash_test_tee_enemy)
+  set(NINSLASH_TEST_TARGETS ninslash_test_industrial_boss ninslash_test_skitter_matriarch ninslash_test_boss_v5 ninslash_test_mech_worm ninslash_test_flail ninslash_test_scissors ninslash_test_tee_enemy ninslash_test_special_weapons)
   add_executable(ninslash_weapon_balance
     tools/weapon_balance.cpp
     $<TARGET_OBJECTS:game-shared>
@@ -1669,6 +1672,9 @@ set_src(GAME_SERVER GLOB_RECURSE src/game/server
   ai/texas_ai.cpp
   ai/texas_ai.h
   entities/ball.cpp
+  entities/boomerang.cpp
+  entities/harpoon.cpp
+  entities/sawblade.cpp
   entities/ball.h
   entities/block.cpp
   entities/block.h

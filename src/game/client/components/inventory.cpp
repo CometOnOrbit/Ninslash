@@ -101,7 +101,12 @@ static const char *s_TipText[NUM_STATIC_WEAPONS] = {"Repair tool",
 													"Tee Shotgun",
 													"Tee Grenade",
 													"Tee Laser",
-													"Tee Ninja"};
+													"Tee Ninja",
+													"Boomerang",
+													"Harpoon Gun",
+													"Frost Sprayer",
+													"Spiked Bat",
+													"Sawblade Launcher"};
 
 static const char *WeaponDisplayName(const CWeaponSpec &Spec, char *pBuffer, int BufferSize)
 {

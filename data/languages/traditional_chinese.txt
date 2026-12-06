@@ -39,11 +39,20 @@ Tide: Recovery
 %d seconds remaining
 == 剩餘 %d 秒
 
-forward points remaining
-== 剩餘前線目標點
+cores remaining
+== 剩餘敵方核心
 
-Push the front line
-== 推進前線
+Destroy the enemy cores
+== 摧毀敵方核心
+
+Destroy the enemy energy cores
+== 摧毀敵方能量核心
+
+All enemy cores destroyed
+== 敵方核心已全部摧毀
+
+Enemy core destroyed!
+== 敵方核心已摧毀！
 
 %d seconds • %d/%d
 == %d 秒 • %d/%d
@@ -2709,6 +2718,21 @@ Flail
 
 Scissors
 == 剪刀
+
+Boomerang
+== 迴旋鏢
+
+Harpoon Gun
+== 魚叉槍
+
+Frost Sprayer
+== 冰霜噴槍
+
+Spiked Bat
+== 釘刺球棒
+
+Sawblade Launcher
+== 鋸片發射器
 
 Carry the ball into the enemy goal while defending your own.
 == 將球帶入敵方球門，同時守住己方球門。

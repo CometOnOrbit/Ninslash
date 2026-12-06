@@ -210,6 +210,12 @@ void CCharacterCore::Tick(bool UseInput)
 		m_Vel = vec2(0, 0);
 		return;
 	}
+	if(s & (1 << STATUS_FROZEN))
+	{
+		m_Vel.y += m_pWorld->m_Tuning.m_Gravity;
+		m_Vel.x *= 0.9f;
+		return;
+	}
 
 	if(Status(STATUS_SPAWNING))
 		return;
@@ -284,7 +290,7 @@ void CCharacterCore::Tick(bool UseInput)
 		HandJetpackControlSpeed *= 1.3f;
 	}
 
-	if(m_Status & (1 << STATUS_SLOWMOVING))
+	if(m_Status & ((1 << STATUS_SLOWMOVING) | (1 << STATUS_CHILLED)))
 	{
 		MaxSpeed *= 0.8f;
 		Accel *= 0.8f;
@@ -297,7 +303,7 @@ void CCharacterCore::Tick(bool UseInput)
 		HandJetpackImpulse *= 0.8f;
 	}
 
-	int Mask = m_Status >> STATUS_MASK1;
+	int Mask = (m_Status >> STATUS_MASK1) & 7;
 
 	if(Mask == 2)
 	{

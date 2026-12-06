@@ -239,6 +239,8 @@ class CGameContext : public IGameServer
 	void CreatePlayerSpawn(vec2 Pos);
 	void CreateDeath(vec2 Pos, int Who);
 	void CreateSever(vec2 Pos, int ClientID, int Part, int Angle);
+	void CreateParry(vec2 Pos);
+	void CreateShatter(vec2 Pos, int ClientID);
 	void CreateSound(vec2 Pos, int Sound, int64 Mask = -1);
 	void CreateWeaponSound(vec2 Pos, const CWeaponSpec &Weapon, int Slot, int64 Mask = -1);
 	void CreateSoundGlobal(int Sound, int Target = -1);

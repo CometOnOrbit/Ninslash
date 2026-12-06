@@ -308,6 +308,8 @@ class CRenderTools
 		class CPlayerInfo *PlayerInfo, CTeeRenderInfo *pInfo, int Hand, vec2 Dir, vec2 Pos, bool Behind = false);
 	void RenderFlail(class CPlayerInfo *PlayerInfo, vec2 Origin, vec2 Grip, vec2 HandDir, vec2 Aim);
 	void RenderScissors(class CPlayerInfo *PlayerInfo, vec2 Grip, vec2 HandDir);
+	void RenderSpikedBat(class CPlayerInfo *PlayerInfo, vec2 Grip, vec2 HandDir);
+	void RenderBoomerang(class CPlayerInfo *PlayerInfo, vec2 BodyPos, vec2 Grip, vec2 HandDir);
 
 	// render player with custom info (teesplatter, bounciness etc...)
 	void RenderPlayer(class CPlayerInfo *PlayerInfo, CTeeRenderInfo *pInfo, int Emote, vec2 Dir, vec2 Pos);

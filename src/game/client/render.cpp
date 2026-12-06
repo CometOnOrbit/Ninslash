@@ -13,6 +13,7 @@
 #include <game/pve/pve_roguelite.h>
 #include "droid_visual.h"
 #include <game/tee_enemy.h>
+#include <game/special_weapons.h>
 #include "render.h"
 #include "weapon_resources.h"
 #include "skelebank.h"
@@ -2496,7 +2497,14 @@ void CRenderTools::RenderFreeHand(
 			RenderFlail(PlayerInfo, Pos, p + HandPos, d, Dir);
 		else if(Resolved && WeaponHasBehavior(WeaponProfile.m_Definition, WEAPON_BEHAVIOR_SCISSORS))
 			RenderScissors(PlayerInfo, p + HandPos, d);
-		else
+		else if(Resolved && WeaponHasBehavior(WeaponProfile.m_Definition, WEAPON_BEHAVIOR_PARRY))
+			RenderSpikedBat(PlayerInfo, p, length(Dir) > 0.01f ? normalize(Dir) : d);
+		else if(Resolved && WeaponHasBehavior(WeaponProfile.m_Definition, WEAPON_BEHAVIOR_BOOMERANG))
+		{
+			if(!PlayerInfo->m_SpecialWeaponHidden)
+				RenderBoomerang(PlayerInfo, Pos, p, length(Dir) > 0.01f ? normalize(Dir) : d);
+		}
+		else if(!PlayerInfo->m_SpecialWeaponHidden)
 			RenderWeapon(PlayerInfo->m_Weapon, p + HandPos, wd, WEAPON_GAME_SIZE, true, Flags);
 		SetShadersForPlayer(PlayerInfo);
 	}
@@ -2558,6 +2566,93 @@ void CRenderTools::RenderScissors(CPlayerInfo *PlayerInfo, vec2 Grip, vec2 HandD
 	IGraphics::CQuadItem Screw(Pivot.x, Pivot.y, 32 * Scale, 32 * Scale);
 	Graphics()->QuadsDraw(&Screw, 1);
 	Graphics()->QuadsEnd();
+}
+
+void CRenderTools::RenderSpikedBat(CPlayerInfo *PlayerInfo, vec2 Grip, vec2 HandDir)
+{
+	// weapon_spiked_bat is 5x1 cells (160x32 px) at 0.47 u/px; grip at (22, 15) -> center is +58 px ahead
+	const float Scale = 0.47f;
+	const bool FlipY = HandDir.x < 0.0f;
+	const float Aim = GetAngle(HandDir);
+	const float Age = PlayerInfo->m_SpecialAttackAge;
+	const float SwingOff = SpikedBatSwingOffsetRad(Age);
+	const float Angle = Aim + (FlipY ? -SwingOff : SwingOff);
+	const vec2 Dir = GetDirection(Angle);
+	const vec2 Center = Grip + Dir * (58.0f * Scale);
+
+	Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS2].m_Id);
+	Graphics()->QuadsBegin();
+	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+	Graphics()->QuadsSetRotation(Angle);
+	SelectSprite(SPRITE_WEAPON_SPIKED_BAT, FlipY ? SPRITE_FLAG_FLIP_Y : 0);
+	IGraphics::CQuadItem Quad(Center.x, Center.y, 160.0f * Scale, 32.0f * Scale);
+	Graphics()->QuadsDraw(&Quad, 1);
+	Graphics()->QuadsEnd();
+
+	// Thin white parry-window arc at radius 50 outside grip during ticks 3..5
+	if(Age >= 3.0f && Age <= 5.5f)
+	{
+		const float Alpha = clamp(1.0f - (Age - 3.0f) / 3.0f, 0.25f, 0.9f);
+		Graphics()->TextureSet(-1);
+		Graphics()->LinesBegin();
+		Graphics()->SetColor(1.0f, 1.0f, 1.0f, Alpha);
+		const int Segs = 10;
+		const float A0 = Aim - 0.9f;
+		const float A1 = Aim + 0.9f;
+		for(int i = 0; i < Segs; i++)
+		{
+			const float a = mix(A0, A1, i / (float)Segs);
+			const float b = mix(A0, A1, (i + 1) / (float)Segs);
+			IGraphics::CLineItem Line(
+				Grip.x + cosf(a) * 50.0f, Grip.y + sinf(a) * 50.0f,
+				Grip.x + cosf(b) * 50.0f, Grip.y + sinf(b) * 50.0f);
+			Graphics()->LinesDraw(&Line, 1);
+		}
+		Graphics()->LinesEnd();
+	}
+}
+
+void CRenderTools::RenderBoomerang(CPlayerInfo *PlayerInfo, vec2 BodyPos, vec2 Grip, vec2 HandDir)
+{
+	// weapon_boomerang is 3x3 cells (96x96 px) at 0.47 u/px; grip at (6, 68) -> center offset (+42, -20)
+	const float Scale = 0.47f;
+	const bool FlipY = HandDir.x < 0.0f;
+	const float Aim = GetAngle(HandDir);
+	const float ChargeFrac = clamp(PlayerInfo->m_HeldCharge, 0, 100) / 100.0f;
+	const float PullRad = ChargeFrac * (-120.0f * pi / 180.0f);
+	const float Angle = Aim + (FlipY ? -PullRad : PullRad);
+	const vec2 Dir = GetDirection(Angle);
+	const vec2 Perp(-Dir.y, Dir.x);
+	const vec2 Center = Grip + Dir * (42.0f * Scale) + Perp * ((FlipY ? 20.0f : -20.0f) * Scale);
+
+	Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS2].m_Id);
+	Graphics()->QuadsBegin();
+	Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+	Graphics()->QuadsSetRotation(Angle);
+	SelectSprite(SPRITE_WEAPON_BOOMERANG, FlipY ? SPRITE_FLAG_FLIP_Y : 0);
+	IGraphics::CQuadItem Quad(Center.x, Center.y, 96.0f * Scale, 96.0f * Scale);
+	Graphics()->QuadsDraw(&Quad, 1);
+	Graphics()->QuadsEnd();
+
+	// Orange charge arc around body while charging
+	if(ChargeFrac > 0.02f)
+	{
+		Graphics()->TextureSet(-1);
+		Graphics()->LinesBegin();
+		Graphics()->SetColor(1.0f, 0.65f, 0.2f, 0.85f);
+		const int Segs = max(3, (int)(24 * ChargeFrac));
+		const float MaxA = ChargeFrac * pi * 2.0f;
+		for(int i = 0; i < Segs; i++)
+		{
+			const float a = -pi * 0.5f + MaxA * (i / (float)Segs);
+			const float b = -pi * 0.5f + MaxA * ((i + 1) / (float)Segs);
+			IGraphics::CLineItem Line(
+				BodyPos.x + cosf(a) * 32.0f, BodyPos.y + sinf(a) * 32.0f,
+				BodyPos.x + cosf(b) * 32.0f, BodyPos.y + sinf(b) * 32.0f);
+			Graphics()->LinesDraw(&Line, 1);
+		}
+		Graphics()->LinesEnd();
+	}
 }
 
 void CRenderTools::RenderFlail(CPlayerInfo *PlayerInfo, vec2 Origin, vec2 Grip, vec2 HandDir, vec2 Aim)
@@ -2683,6 +2778,30 @@ void CRenderTools::RenderWeapon(const CWeaponSpec &Weapon,
 			SelectSprite(TeeSprite, NoFlags ? Flags : ((Dir.x < 0 ? SPRITE_FLAG_FLIP_Y : 0) ^ Flags));
 			const float TeeWeaponScale = 0.62f;
 			IGraphics::CQuadItem QuadItem(Pos.x, Pos.y, Size * WSize.x * TeeWeaponScale, Size * WSize.y * TeeWeaponScale);
+			Graphics()->QuadsDraw(&QuadItem, 1);
+			Graphics()->QuadsEnd();
+			if(!BeginQuads)
+			{
+				Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS].m_Id);
+				Graphics()->QuadsBegin();
+			}
+			return;
+		}
+
+		if(Definition.m_StaticType >= SW_BOOMERANG && Definition.m_StaticType <= SW_SAW_LAUNCHER)
+		{
+			int StaticSpriteType = Definition.m_StaticType;
+			if(Profile.m_Visual.m_StaticSprite >= 0)
+				StaticSpriteType = Profile.m_Visual.m_StaticSprite;
+			if(!BeginQuads)
+				Graphics()->QuadsEnd();
+			Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS2].m_Id);
+			Graphics()->QuadsBegin();
+			Graphics()->QuadsSetRotation(GetAngle(Dir));
+			Graphics()->SetColor(1, 1, 1, OverallAlpha);
+			SelectSprite(SPRITE_WEAPON_STATIC1 + StaticSpriteType,
+						 NoFlags ? Flags : ((Dir.x < 0 ? SPRITE_FLAG_FLIP_Y : 0) ^ Flags));
+			IGraphics::CQuadItem QuadItem(Pos.x, Pos.y, Size * WSize.x, Size * WSize.y);
 			Graphics()->QuadsDraw(&QuadItem, 1);
 			Graphics()->QuadsEnd();
 			if(!BeginQuads)

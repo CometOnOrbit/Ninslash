@@ -849,7 +849,10 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 			CCharacter *C = CID >= 0 && CID < MAX_CLIENTS ? G->GetPlayerChar(CID) : 0;
 			if(!g_Config.m_Debug || !pInvasion || !C)
 				return;
-			const WeaponDefinitionId CarriedId = CWeaponCatalog::Static(Weapon ? SW_SCISSORS : SW_FLAIL).m_DefinitionId;
+			static const StaticWeaponType s_aCarrierTypes[7] = {
+				SW_FLAIL, SW_SCISSORS, SW_BOOMERANG, SW_HARPOON, SW_CRYO, SW_SPIKED_BAT, SW_SAW_LAUNCHER};
+			const StaticWeaponType CarrierType = s_aCarrierTypes[clamp(Weapon, 0, 6)];
+			const WeaponDefinitionId CarriedId = CWeaponCatalog::Static(CarrierType).m_DefinitionId;
 			auto IsCarried = [CarriedId](CWeapon *W) { return W && W->GetWeaponSpec().m_DefinitionId == CarriedId; };
 			const CAttackSource Snip = CAttackSource::PlayerWeapon(CID, CWeaponCatalog::Static(SW_SCISSORS));
 			char Buf[256];
@@ -867,7 +870,7 @@ void RegisterIndustrialBossDebug(CGameContext *pGame)
 					G->Console()->Print(IConsole::OUTPUT_LEVEL_STANDARD, "ib_test", "carrier no bot");
 					return;
 				}
-				pInvasion->DebugMakeCarrier(pBot, Weapon == 1);
+				pInvasion->DebugMakeCarrier(pBot, Weapon);
 				vec2 Probes[5];
 				for(int i = 0; i < 5; i++)
 					Probes[i] = C->m_Pos + vec2((i - 2) * 220.f, 0);

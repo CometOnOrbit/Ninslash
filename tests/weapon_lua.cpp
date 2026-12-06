@@ -346,6 +346,27 @@ int main()
 		   Scissors.m_Combat.m_FiringType == WFT_CHARGE &&
 		   Scissors.m_Visual.m_ProjectileOffset.x == SCISSORS_REACH &&
 		   SPRITE_WEAPON_STATIC1 + Scissors.m_Visual.m_StaticSprite == SPRITE_WEAPON_SCISSORS);
+	CResolvedWeaponProfile Boomerang, Harpoon, Cryo, SpikedBat, SawLauncher;
+	assert(CWeaponCatalog::TryResolve(CWeaponCatalog::Static(SW_BOOMERANG), &Boomerang) &&
+		   WeaponHasBehavior(Boomerang.m_Definition, WEAPON_BEHAVIOR_BOOMERANG) &&
+		   Boomerang.m_Combat.m_FiringType == WFT_CHARGE &&
+		   SPRITE_WEAPON_STATIC1 + Boomerang.m_Visual.m_StaticSprite == SPRITE_WEAPON_BOOMERANG);
+	assert(CWeaponCatalog::TryResolve(CWeaponCatalog::Static(SW_HARPOON), &Harpoon) &&
+		   WeaponHasBehavior(Harpoon.m_Definition, WEAPON_BEHAVIOR_HARPOON) &&
+		   Harpoon.m_Combat.m_FiringType == WFT_PROJECTILE &&
+		   SPRITE_WEAPON_STATIC1 + Harpoon.m_Visual.m_StaticSprite == SPRITE_WEAPON_HARPOON);
+	assert(CWeaponCatalog::TryResolve(CWeaponCatalog::Static(SW_CRYO), &Cryo) &&
+		   WeaponHasBehavior(Cryo.m_Definition, WEAPON_BEHAVIOR_CRYO) &&
+		   Cryo.m_Combat.m_FiringType == WFT_HOLD &&
+		   SPRITE_WEAPON_STATIC1 + Cryo.m_Visual.m_StaticSprite == SPRITE_WEAPON_CRYO);
+	assert(CWeaponCatalog::TryResolve(CWeaponCatalog::Static(SW_SPIKED_BAT), &SpikedBat) &&
+		   WeaponHasBehavior(SpikedBat.m_Definition, WEAPON_BEHAVIOR_PARRY) &&
+		   SpikedBat.m_Combat.m_FiringType == WFT_MELEE &&
+		   SPRITE_WEAPON_STATIC1 + SpikedBat.m_Visual.m_StaticSprite == SPRITE_WEAPON_SPIKED_BAT);
+	assert(CWeaponCatalog::TryResolve(CWeaponCatalog::Static(SW_SAW_LAUNCHER), &SawLauncher) &&
+		   WeaponHasBehavior(SawLauncher.m_Definition, WEAPON_BEHAVIOR_SAWBLADE) &&
+		   SawLauncher.m_Combat.m_FiringType == WFT_PROJECTILE &&
+		   SPRITE_WEAPON_STATIC1 + SawLauncher.m_Visual.m_StaticSprite == SPRITE_WEAPON_SAW_LAUNCHER);
 	CWeaponVisualProfile AttackVisual;
 	assert(CWeaponCatalog::TryResolveAttack(CAttackSource::Droid(-1, DROIDTYPE_WALKER), 0, &AttackVisual) &&
 		   AttackVisual.m_ImpactEffect == WEAPON_IMPACT_EFFECT_ELECTRIC);
@@ -389,12 +410,12 @@ int main()
 	ValidateLegacyRangedMechanics();
 	const uint64_t CombatDigest = OfficialCombatDigest();
 	const uint64_t VisualDigest = OfficialVisualDigest();
-	if(CombatDigest != 0x60fd371a5f9fadb9ULL)
+	if(CombatDigest != 0x2dfb5b5e5a865ac2ULL)
 		fprintf(stderr, "official combat digest: 0x%016llx\n", (unsigned long long)CombatDigest);
-	assert(CombatDigest == 0x60fd371a5f9fadb9ULL);
-	if(VisualDigest != 0x939603b1a56b72fdULL)
+	assert(CombatDigest == 0x2dfb5b5e5a865ac2ULL);
+	if(VisualDigest != 0x53d55e0fb959e83dULL)
 		fprintf(stderr, "official visual digest: 0x%016llx\n", (unsigned long long)VisualDigest);
-	assert(VisualDigest == 0x939603b1a56b72fdULL);
+	assert(VisualDigest == 0x0c7e7f162f80bd5dULL);
 	CResolvedWeaponProfile HeavyStandard, HeavyScatter, HeavyLong, HeavyAutomatic, HeavyCharge;
 	assert(CWeaponCatalog::TryResolve(CWeaponCatalog::Modular(PART1_BASE3, PART2_BARREL1), &HeavyStandard));
 	assert(CWeaponCatalog::TryResolve(CWeaponCatalog::Modular(PART1_BASE3, PART2_BARREL2), &HeavyScatter));

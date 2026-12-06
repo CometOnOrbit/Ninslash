@@ -81,6 +81,13 @@ class CWeapon : public CEntity, public IWeaponScriptHost
 
 	void OnPlayerPick();
 	void Deactivate();
+	void ResetReloadTimer() { m_ReloadTimer = 0; }
+	void SetReloadTimer(int Ticks) { m_ReloadTimer = max(0, Ticks); }
+	void AddAmmo(int Amount)
+	{
+		if(m_MaxAmmo > 0)
+			m_Ammo = clamp(m_Ammo + Amount, 0, m_MaxAmmo);
+	}
 
 	int m_DestructionTick;
 	bool m_InfiniteAmmo;

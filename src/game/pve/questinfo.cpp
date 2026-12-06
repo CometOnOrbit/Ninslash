@@ -29,7 +29,7 @@ const char *GetQuestDisplayName(int Quest)
 		case QUEST_HOLD_ZONE:
 			return "Hold the signal point";
 		case QUEST_PUSH_FORWARD:
-			return "Push the front line";
+			return "Destroy the enemy cores";
 		case QUEST_PURGE_TEES:
 			return "Purge the Tees";
 		default:
@@ -102,7 +102,7 @@ const char *GetQuestStartMessage(int Quest, int WaveType)
 		case QUEST_HOLD_ZONE:
 			return "Hold the marked signal point";
 		case QUEST_PUSH_FORWARD:
-			return "Reach the forward points";
+			return "Destroy the enemy energy cores";
 		case QUEST_PURGE_TEES:
 			return "Tees spotted! Purge all Tees";
 		default:
@@ -169,7 +169,7 @@ const char *GetQuestCompletedMessage(int Quest, int WaveType)
 		case QUEST_HOLD_ZONE:
 			return "Signal secured";
 		case QUEST_PUSH_FORWARD:
-			return "Front line advanced";
+			return "All enemy cores destroyed";
 		case QUEST_PURGE_TEES:
 			return "All Tees purged!";
 		default:

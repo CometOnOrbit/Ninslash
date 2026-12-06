@@ -454,3 +454,163 @@ weapon.define {
     fire_sound = 7,
   },
 }
+
+-- Five special carrier-dropped static weapons (design/weapons5/HANDOFF.md).
+weapon.define {
+  id = "official:static:boomerang",
+  schema = 4,
+  behavior = {"melee", "boomerang"},
+  kind = weapon.kind.static,
+  static_type = weapon.static.boomerang,
+  max_level = 0,
+
+  combat_template = weapon.combat.charge,
+  visual_template = weapon.visual.item,
+
+  combat = {
+    fire_rate = 300,
+    full_auto = true,
+    projectile_damage = 26,
+    projectile_knockback = 6,
+    ai_attack_range = 420,
+    cursor_weapon = weapon.curve.cycle {5, 1, 7, 3, 9},
+    cost = weapon.curve.integer_linear(10, 1350, 15),
+    auto_pick = true,
+    charge_power_min = 0.6,
+    charge_power_max = 2.0,
+  },
+  visuals = {
+    visual_size = {3, 3},
+    static_sprite = 664,
+  },
+}
+
+weapon.define {
+  id = "official:static:harpoon",
+  schema = 4,
+  behavior = {"harpoon", "impact_spark"},
+  kind = weapon.kind.static,
+  static_type = weapon.static.harpoon,
+  max_level = 0,
+
+  combat_template = weapon.combat.projectile,
+  visual_template = weapon.visual.weapon,
+
+  combat = {
+    fire_rate = 900,
+    full_auto = false,
+    max_ammo = 8,
+    uses_ammo = true,
+    projectile_speed = 1800,
+    projectile_life = 2.0,
+    projectile_damage = 18,
+    projectile_knockback = 0,
+    ai_attack_range = 650,
+    cursor_weapon = weapon.curve.cycle {7, 3, 9, 5, 1},
+    cost = weapon.curve.integer_linear(10, 1350, 15),
+    auto_pick = true,
+  },
+  visuals = {
+    visual_size = {5, 2},
+    render_offset = {34, -4},
+    muzzle_offset = {31, -4},
+    hand_offset = {-30, 3},
+    render_recoil = 12,
+    static_sprite = 678,
+  },
+}
+
+weapon.define {
+  id = "official:static:cryo",
+  schema = 4,
+  behavior = {"cryo"},
+  kind = weapon.kind.static,
+  static_type = weapon.static.cryo,
+  max_level = 0,
+
+  combat_template = weapon.combat.hold,
+  visual_template = weapon.visual.weapon,
+
+  combat = {
+    fire_rate = 40,
+    full_auto = true,
+    max_ammo = 100,
+    uses_ammo = true,
+    projectile_damage = 1,
+    ai_attack_range = 240,
+    cursor_weapon = weapon.curve.cycle {9, 5, 1, 7, 3},
+    cost = weapon.curve.integer_linear(10, 1350, 15),
+    auto_pick = true,
+  },
+  visuals = {
+    visual_size = {6, 3},
+    render_offset = {32, -8},
+    muzzle_offset = {37, 1},
+    hand_offset = {-27, 11},
+    static_sprite = 682,
+  },
+}
+
+weapon.define {
+  id = "official:static:spiked_bat",
+  schema = 4,
+  behavior = {"melee", "hammer_impact", "parry"},
+  kind = weapon.kind.static,
+  static_type = weapon.static.spiked_bat,
+  max_level = 0,
+
+  combat_template = weapon.combat.melee,
+  visual_template = weapon.visual.item,
+
+  combat = {
+    fire_rate = 450,
+    full_auto = true,
+    projectile_damage = 32,
+    projectile_knockback = 9,
+    melee_hit_radius = 46,
+    ai_attack_range = 100,
+    cursor_weapon = weapon.curve.cycle {1, 7, 3, 9, 5},
+    cost = weapon.curve.integer_linear(10, 1350, 15),
+    auto_pick = true,
+  },
+  visuals = {
+    visual_size = {5, 1},
+    fire_sound = 5,
+    static_sprite = 681,
+  },
+}
+
+weapon.define {
+  id = "official:static:saw_launcher",
+  schema = 4,
+  behavior = {"sawblade", "impact_spark"},
+  kind = weapon.kind.static,
+  static_type = weapon.static.saw_launcher,
+  max_level = 0,
+
+  combat_template = weapon.combat.projectile,
+  visual_template = weapon.visual.weapon,
+
+  combat = {
+    fire_rate = 700,
+    full_auto = true,
+    max_ammo = 6,
+    uses_ammo = true,
+    projectile_speed = 1000,
+    projectile_life = 4.0,
+    projectile_damage = 22,
+    projectile_knockback = 3,
+    ai_attack_range = 600,
+    cursor_weapon = weapon.curve.cycle {3, 9, 5, 1, 7},
+    cost = weapon.curve.integer_linear(10, 1350, 15),
+    auto_pick = true,
+  },
+  visuals = {
+    visual_size = {6, 3},
+    render_offset = {30, -8},
+    muzzle_offset = {34, -1},
+    hand_offset = {-24, 12},
+    render_recoil = 16,
+    static_sprite = 683,
+  },
+}

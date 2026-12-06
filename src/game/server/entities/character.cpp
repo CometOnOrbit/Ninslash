@@ -6,6 +6,7 @@
 #include <game/input_buffer.h>
 #include <game/mapitems.h>
 #include <game/scissors.h>
+#include <game/special_weapons.h>
 
 #include "character.h"
 #include "weapon.h"
@@ -133,6 +134,14 @@ CCharacter::CCharacter(CGameWorld *pWorld) : CEntity(pWorld, CGameWorld::ENTTYPE
 
 	m_LastStatusEffect = 0;
 	m_DeathrayTick = 0;
+	m_BatSwingTick = -100;
+	m_BatSwingDir = vec2(1.0f, 0.0f);
+	m_BatHitMask = 0;
+	m_BatParriedThisSwing = false;
+	m_BatHitDroid = false;
+	m_FrostState = SFrostState{};
+	m_FrostHitThisTick = false;
+	m_CryoDmgTick = 0;
 
 	m_Type = CCharacter::PLAYER;
 	m_pPlayer = 0;
@@ -1356,7 +1365,8 @@ int CCharacter::Reflect()
 
 void CCharacter::FireWeapon()
 {
-	if(m_aStatus[STATUS_SPAWNING] > 0.0f || m_aStatus[STATUS_DEATHRAY] > 0.0f)
+	if(m_aStatus[STATUS_SPAWNING] > 0.0f || m_aStatus[STATUS_DEATHRAY] > 0.0f ||
+	   m_aStatus[STATUS_DAZED] > 0 || m_aStatus[STATUS_FROZEN] > 0)
 		return;
 
 	if(!GetWeapon())
@@ -1957,6 +1967,177 @@ void CCharacter::UpdateCoreStatus()
 	// rolling stops flames a bit faster
 	if(m_Core.m_Roll > 0 && m_aStatus[STATUS_AFLAME] > 0)
 		m_aStatus[STATUS_AFLAME]--;
+
+	// Frost buildup/decay/freeze state (HANDOFF Section 3)
+	FrostTick(&m_FrostState, m_FrostHitThisTick);
+	m_FrostHitThisTick = false;
+	m_aStatus[STATUS_CHILLED] = (m_FrostState.m_Frost > 0.0f && m_FrostState.m_FrozenTicks == 0) ? 2 : 0;
+	m_aStatus[STATUS_FROZEN] = m_FrostState.m_FrozenTicks > 0 ? 2 : 0;
+
+	TickSpikedBat();
+}
+
+void CCharacter::ApplyFrostHit(const CAttackSource &Src)
+{
+	m_FrostHitThisTick = true;
+	// Cryo extinguishes flames
+	if(m_aStatus[STATUS_AFLAME] > 0)
+		m_aStatus[STATUS_AFLAME] = 0;
+	if(Server()->Tick() - m_CryoDmgTick >= 5)
+	{
+		m_CryoDmgTick = Server()->Tick();
+		TakeDamage(Src, 1, vec2(0.0f, 0.0f), m_Pos);
+	}
+}
+
+void CCharacter::ApplyCryoCone(vec2 Origin, vec2 Dir, const CAttackSource &Src)
+{
+	const vec2 Aim = length(Dir) > 0.001f ? normalize(Dir) : vec2(1.0f, 0.0f);
+	const float CosHalf = cosf(FROST_CONE_HALF_ANGLE);
+	for(CCharacter *pChr = (CCharacter *)GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_CHARACTER);
+		pChr;
+		pChr = (CCharacter *)pChr->TypeNext())
+	{
+		if(pChr == this || !pChr->IsAlive() || pChr->IgnoreCollision())
+			continue;
+		if(GameServer()->m_pController->IsCoop() && pChr->m_IsBot == m_IsBot)
+			continue;
+		if(GameServer()->m_pController->IsTeamplay() && pChr->GetTeam() == GetTeam())
+			continue;
+		const vec2 TargetPos = pChr->m_Pos + vec2(0.0f, -16.0f);
+		const vec2 Diff = TargetPos - Origin;
+		const float Dist = length(Diff);
+		if(Dist <= 1.0f || Dist > FROST_CONE_LENGTH)
+			continue;
+		if(dot(Aim, Diff / Dist) < CosHalf)
+			continue;
+		if(GameServer()->Collision()->FastIntersectLine(Origin, TargetPos))
+			continue;
+		pChr->ApplyFrostHit(Src);
+	}
+	if(!m_IsBot && (Server()->Tick() % 5) == 0)
+	{
+		for(CDroid *pDroid = (CDroid *)GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_DROID);
+			pDroid;
+			pDroid = (CDroid *)pDroid->TypeNext())
+		{
+			if(pDroid->m_Health <= 0)
+				continue;
+			const vec2 Diff = pDroid->m_Pos - Origin;
+			const float Dist = length(Diff);
+			if(Dist <= 1.0f || Dist > FROST_CONE_LENGTH + pDroid->m_ProximityRadius)
+				continue;
+			if(dot(Aim, Diff / Dist) < CosHalf)
+				continue;
+			if(GameServer()->Collision()->FastIntersectLine(Origin, pDroid->m_Pos))
+				continue;
+			pDroid->TakeDamage(vec2(0.0f, 0.0f), 1, Src, pDroid->m_Pos);
+		}
+	}
+}
+
+void CCharacter::ApplyDazed(int Ticks)
+{
+	m_aStatus[STATUS_DAZED] = max(m_aStatus[STATUS_DAZED], Ticks);
+}
+
+void CCharacter::StartSpikedBatSwing(vec2 Dir)
+{
+	m_BatSwingTick = Server()->Tick();
+	m_BatSwingDir = length(Dir) > 0.001f ? normalize(Dir) : vec2(1.0f, 0.0f);
+	m_BatHitMask = 0;
+	m_BatParriedThisSwing = false;
+	m_BatHitDroid = false;
+	m_FrostState = SFrostState{};
+	m_FrostHitThisTick = false;
+	m_CryoDmgTick = 0;
+	m_AttackTick = m_BatSwingTick;
+}
+
+void CCharacter::TickSpikedBat()
+{
+	const int Age = Server()->Tick() - m_BatSwingTick;
+	if(Age < 0 || Age >= BAT_SWING_TOTAL_TICKS)
+		return;
+
+	const CWeapon *pW = GetWeapon();
+	const CWeaponSpec Spec = pW ? pW->GetWeaponSpec() : CWeaponCatalog::Static(SW_SPIKED_BAT);
+	const CAttackSource Src = CAttackSource::PlayerWeapon(CoreIndex(), Spec);
+
+	// Parry window: ticks 0..6 (120 ms)
+	if(ParryWindow(Age, m_BatParriedThisSwing))
+	{
+		const vec2 ParryCenter = m_Pos + m_BatSwingDir * BAT_PARRY_OFFSET;
+		for(CProjectile *pProj = (CProjectile *)GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE);
+			pProj;
+			pProj = (CProjectile *)pProj->TypeNext())
+		{
+			if(pProj->IsParried() || pProj->Owner() == CoreIndex())
+				continue;
+			CCharacter *pOwner = GameServer()->GetPlayerChar(pProj->Owner());
+			if(pOwner && pOwner->m_IsBot == m_IsBot && GameServer()->m_pController->IsCoop())
+				continue;
+			if(pOwner && GameServer()->m_pController->IsTeamplay() && pOwner->GetTeam() == GetTeam())
+				continue;
+			const vec2 ProjPos = pProj->CurrentPos();
+			if(distance(ProjPos, ParryCenter) <= BAT_PARRY_RADIUS)
+			{
+				if(pProj->TryParry(CoreIndex(), Src, m_BatSwingDir))
+				{
+					m_BatParriedThisSwing = true;
+					GameServer()->CreateParry(ProjPos);
+					GameServer()->CreateSound(ProjPos, SOUND_TOOL_HIT);
+					if(GetWeapon())
+						GetWeapon()->ResetReloadTimer();
+					break;
+				}
+			}
+		}
+	}
+
+	// Melee hit window: ticks 3..7
+	if(Age >= BAT_HIT_START_TICK && Age <= BAT_HIT_END_TICK)
+	{
+		const vec2 HitCenter = m_Pos + m_BatSwingDir * BAT_HIT_OFFSET;
+		for(CCharacter *pChr = (CCharacter *)GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_CHARACTER);
+			pChr;
+			pChr = (CCharacter *)pChr->TypeNext())
+		{
+			if(pChr == this || !pChr->IsAlive() || pChr->IgnoreCollision())
+				continue;
+			if(GameServer()->m_pController->IsCoop() && pChr->m_IsBot == m_IsBot)
+				continue;
+			if(GameServer()->m_pController->IsTeamplay() && pChr->GetTeam() == GetTeam())
+				continue;
+			const int Idx = pChr->CoreIndex();
+			if(Idx >= 0 && Idx < 64 && (m_BatHitMask & (1ull << Idx)))
+				continue;
+			if(distance(pChr->m_Pos + vec2(0, -16), HitCenter) <= BAT_HIT_RADIUS + 20.0f)
+			{
+				if(Idx >= 0 && Idx < 64)
+					m_BatHitMask |= (1ull << Idx);
+				pChr->TakeDamage(Src, 32, m_BatSwingDir * 9.0f + vec2(0, -3.0f), HitCenter);
+				pChr->ApplyDazed(BAT_DAZE_TICKS);
+				GameServer()->CreateSound(pChr->m_Pos, SOUND_TOOL_HIT);
+			}
+		}
+		if(!m_BatHitDroid)
+		{
+			for(CDroid *pDroid = (CDroid *)GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_DROID);
+				pDroid;
+				pDroid = (CDroid *)pDroid->TypeNext())
+			{
+				if(pDroid->m_Health <= 0)
+					continue;
+				if(distance(pDroid->m_Pos, HitCenter) <= BAT_HIT_RADIUS + pDroid->m_ProximityRadius)
+				{
+					m_BatHitDroid = true;
+					pDroid->TakeDamage(m_BatSwingDir * 9.0f, 32, Src, HitCenter);
+					GameServer()->CreateSound(pDroid->m_Pos, SOUND_TOOL_HIT);
+				}
+			}
+		}
+	}
 }
 
 void CCharacter::TickNpcAI()
@@ -2508,19 +2689,26 @@ void CCharacter::Die(const CAttackSource &Source, bool SkipKillMessage, bool IsT
 	if(CoreIndex() >= 0 && ((Killer >= 0 && !GameSource) || !m_IsBot))
 	{
 		CWeaponDefinition Definition;
-		if(Source.m_Kind == EAttackSourceKind::PlayerWeapon &&
-		   CWeaponCatalog::TryGetDefinition(Source.m_Weapon.m_DefinitionId, &Definition) &&
-		   WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_SCISSORS))
+		if(m_FrostState.m_FrozenTicks > 0)
 		{
-			const char *pTopper = m_pPlayer ? m_pPlayer->m_TeeInfos.m_TopperName : m_TeeInfos.m_TopperName;
-			const CCharacter *pKiller = GameServer()->GetPlayerChar(Killer);
-			const vec2 Away = pKiller && pKiller != this ? m_Pos - pKiller->m_Pos : vec2(0, -1);
-			GameServer()->CreateSever(m_Pos,
-				CoreIndex(),
-				PickSeverPart(rand(), pTopper[0] && str_comp(pTopper, "none") != 0),
-				round_to_int(GetAngle(Away) * 180.0f / pi));
+			GameServer()->CreateShatter(m_Pos, CoreIndex());
 		}
-		GameServer()->CreateDeath(m_Pos, CoreIndex());
+		else
+		{
+			if(Source.m_Kind == EAttackSourceKind::PlayerWeapon &&
+			   CWeaponCatalog::TryGetDefinition(Source.m_Weapon.m_DefinitionId, &Definition) &&
+			   WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_SCISSORS))
+			{
+				const char *pTopper = m_pPlayer ? m_pPlayer->m_TeeInfos.m_TopperName : m_TeeInfos.m_TopperName;
+				const CCharacter *pKiller = GameServer()->GetPlayerChar(Killer);
+				const vec2 Away = pKiller && pKiller != this ? m_Pos - pKiller->m_Pos : vec2(0, -1);
+				GameServer()->CreateSever(m_Pos,
+					CoreIndex(),
+					PickSeverPart(rand(), pTopper[0] && str_comp(pTopper, "none") != 0),
+					round_to_int(GetAngle(Away) * 180.0f / pi));
+			}
+			GameServer()->CreateDeath(m_Pos, CoreIndex());
+		}
 	}
 
 	if(Killer >= 0 && Killer < MAX_CLIENTS && !GameSource && Source.m_Kind != EAttackSourceKind::Building)
@@ -2605,6 +2793,14 @@ void CCharacter::SetAflame(float Duration, const CAttackSource &Source)
 		m_aStatusSource[STATUS_AFLAME] = Source;
 		m_aStatus[STATUS_AFLAME] = Duration * Server()->TickSpeed();
 	}
+	// Fire immediately removes FROZEN (ice/fire interaction)
+	if(m_FrostState.m_FrozenTicks > 0 || m_FrostState.m_Frost > 0.0f)
+	{
+		m_FrostState.m_FrozenTicks = 0;
+		m_FrostState.m_Frost = 0.0f;
+		m_aStatus[STATUS_FROZEN] = 0;
+		m_aStatus[STATUS_CHILLED] = 0;
+	}
 }
 
 bool CCharacter::TakeDamage(const CAttackSource &Source, int Dmg, vec2 Force, vec2 Pos)
@@ -2636,6 +2832,10 @@ bool CCharacter::TakeDamage(const CAttackSource &Source, int Dmg, vec2 Force, ve
 
 	if(!Dmg)
 		return false;
+
+	// Frozen targets take 1.5x damage from all sources
+	if(m_FrostState.m_FrozenTicks > 0)
+		Dmg = max(1, (int)(Dmg * 1.5f + 0.5f));
 
 	if(m_ShieldHealth <= 0)
 		m_Recoil += Force;

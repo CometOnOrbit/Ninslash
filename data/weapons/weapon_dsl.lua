@@ -160,6 +160,7 @@ weapon.static = {
   syringe = 21, cluster = 22, shuriken = 23, claw = 24, bomb = 25, ball = 26,
   flash_grenade = 27, blind_grenade = 28, flail = 29, scissors = 30,
   tee_hammer = 31, tee_gun = 32, tee_shotgun = 33, tee_grenade = 34, tee_rifle = 35, tee_ninja = 36,
+  boomerang = 37, harpoon = 38, cryo = 39, spiked_bat = 40, saw_launcher = 41,
 }
 weapon.part1 = {base1 = 1, base2 = 2, base3 = 3, base4 = 4, base5 = 5, base6 = 6, melee = 7, spin = 8}
 weapon.part2 = {

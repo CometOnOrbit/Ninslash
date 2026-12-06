@@ -1343,6 +1343,27 @@ void CGameContext::CreateSever(vec2 Pos, int ClientID, int Part, int Angle)
 	}
 }
 
+void CGameContext::CreateParry(vec2 Pos)
+{
+	CNetEvent_Parry *pEvent = (CNetEvent_Parry *)m_Events.Create(NETEVENTTYPE_PARRY, sizeof(CNetEvent_Parry));
+	if(pEvent)
+	{
+		pEvent->m_X = (int)Pos.x;
+		pEvent->m_Y = (int)Pos.y;
+	}
+}
+
+void CGameContext::CreateShatter(vec2 Pos, int ClientID)
+{
+	CNetEvent_Shatter *pEvent = (CNetEvent_Shatter *)m_Events.Create(NETEVENTTYPE_SHATTER, sizeof(CNetEvent_Shatter));
+	if(pEvent)
+	{
+		pEvent->m_X = (int)Pos.x;
+		pEvent->m_Y = (int)Pos.y;
+		pEvent->m_ClientID = ClientID;
+	}
+}
+
 void CGameContext::CreateSound(vec2 Pos, int Sound, int64 Mask)
 {
 	if(Sound < 0)

@@ -78,6 +78,91 @@ static void ApplySnipperSkin(CCharacter *pChr)
 	pChr->SetAISkin();
 }
 
+static void ApplyOutbackerSkin(CCharacter *pChr)
+{
+	CAISkin &Skin = pChr->m_AISkin;
+	str_copy(Skin.m_aName, "Outbacker", sizeof(Skin.m_aName));
+	str_copy(Skin.m_aHead, "default", sizeof(Skin.m_aHead));
+	str_copy(Skin.m_aBody, "simple", sizeof(Skin.m_aBody));
+	str_copy(Skin.m_aHand, "default", sizeof(Skin.m_aHand));
+	str_copy(Skin.m_aFoot, "default", sizeof(Skin.m_aFoot));
+	str_copy(Skin.m_aTopper, "basic", sizeof(Skin.m_aTopper));
+	str_copy(Skin.m_aEye, "sleepy", sizeof(Skin.m_aEye));
+	Skin.m_ColorSkin = (28 << 16) | (120 << 8) | 190;
+	Skin.m_ColorBody = (32 << 16) | (150 << 8) | 170;
+	Skin.m_ColorTopper = (22 << 16) | (110 << 8) | 95;
+	Skin.m_ColorFoot = (20 << 16) | (80 << 8) | 60;
+	pChr->SetAISkin();
+}
+
+static void ApplyWhalerSkin(CCharacter *pChr)
+{
+	CAISkin &Skin = pChr->m_AISkin;
+	str_copy(Skin.m_aName, "Whaler", sizeof(Skin.m_aName));
+	str_copy(Skin.m_aHead, "default", sizeof(Skin.m_aHead));
+	str_copy(Skin.m_aBody, "BELT", sizeof(Skin.m_aBody));
+	str_copy(Skin.m_aHand, "default", sizeof(Skin.m_aHand));
+	str_copy(Skin.m_aFoot, "default", sizeof(Skin.m_aFoot));
+	str_copy(Skin.m_aTopper, "military1", sizeof(Skin.m_aTopper));
+	str_copy(Skin.m_aEye, "square", sizeof(Skin.m_aEye));
+	Skin.m_ColorSkin = (24 << 16) | (90 << 8) | 185;
+	Skin.m_ColorBody = (150 << 16) | (165 << 8) | 65;
+	Skin.m_ColorTopper = (150 << 16) | (150 << 8) | 50;
+	Skin.m_ColorFoot = (145 << 16) | (90 << 8) | 40;
+	pChr->SetAISkin();
+}
+
+static void ApplyFrostbiteSkin(CCharacter *pChr)
+{
+	CAISkin &Skin = pChr->m_AISkin;
+	str_copy(Skin.m_aName, "Frostbite", sizeof(Skin.m_aName));
+	str_copy(Skin.m_aHead, "robo", sizeof(Skin.m_aHead));
+	str_copy(Skin.m_aBody, "robo", sizeof(Skin.m_aBody));
+	str_copy(Skin.m_aHand, "robo", sizeof(Skin.m_aHand));
+	str_copy(Skin.m_aFoot, "robo", sizeof(Skin.m_aFoot));
+	str_copy(Skin.m_aTopper, "none", sizeof(Skin.m_aTopper));
+	str_copy(Skin.m_aEye, "cyan", sizeof(Skin.m_aEye));
+	Skin.m_ColorSkin = (135 << 16) | (120 << 8) | 200;
+	Skin.m_ColorBody = (135 << 16) | (145 << 8) | 175;
+	Skin.m_ColorTopper = (135 << 16) | (100 << 8) | 180;
+	Skin.m_ColorFoot = (140 << 16) | (110 << 8) | 120;
+	pChr->SetAISkin();
+}
+
+static void ApplySluggerSkin(CCharacter *pChr)
+{
+	CAISkin &Skin = pChr->m_AISkin;
+	str_copy(Skin.m_aName, "Slugger", sizeof(Skin.m_aName));
+	str_copy(Skin.m_aHead, "default", sizeof(Skin.m_aHead));
+	str_copy(Skin.m_aBody, "BELT", sizeof(Skin.m_aBody));
+	str_copy(Skin.m_aHand, "default", sizeof(Skin.m_aHand));
+	str_copy(Skin.m_aFoot, "default", sizeof(Skin.m_aFoot));
+	str_copy(Skin.m_aTopper, "casual", sizeof(Skin.m_aTopper));
+	str_copy(Skin.m_aEye, "diag", sizeof(Skin.m_aEye));
+	Skin.m_ColorSkin = (24 << 16) | (100 << 8) | 195;
+	Skin.m_ColorBody = (4 << 16) | (200 << 8) | 145;
+	Skin.m_ColorTopper = (4 << 16) | (190 << 8) | 120;
+	Skin.m_ColorFoot = (0 << 16) | (0 << 8) | 55;
+	pChr->SetAISkin();
+}
+
+static void ApplySawbonesSkin(CCharacter *pChr)
+{
+	CAISkin &Skin = pChr->m_AISkin;
+	str_copy(Skin.m_aName, "Sawbones", sizeof(Skin.m_aName));
+	str_copy(Skin.m_aHead, "bone", sizeof(Skin.m_aHead));
+	str_copy(Skin.m_aBody, "skele", sizeof(Skin.m_aBody));
+	str_copy(Skin.m_aHand, "bone", sizeof(Skin.m_aHand));
+	str_copy(Skin.m_aFoot, "bone", sizeof(Skin.m_aFoot));
+	str_copy(Skin.m_aTopper, "none", sizeof(Skin.m_aTopper));
+	str_copy(Skin.m_aEye, "skeletor", sizeof(Skin.m_aEye));
+	Skin.m_ColorSkin = (12 << 16) | (150 << 8) | 130;
+	Skin.m_ColorBody = (8 << 16) | (175 << 8) | 115;
+	Skin.m_ColorTopper = (8 << 16) | (120 << 8) | 90;
+	Skin.m_ColorFoot = (8 << 16) | (120 << 8) | 75;
+	pChr->SetAISkin();
+}
+
 enum EInvasionMapTemplate
 {
 	INV_MAP_UNKNOWN = -1,
@@ -263,9 +348,12 @@ CGameControllerInvasion::CGameControllerInvasion(class CGameContext *pGameServer
 	m_SwitchesActivated = 0;
 	m_BossesLeft = 0;
 	m_PushPointCount = 0;
+	for(int i = 0; i < INV_MAX_PUSH_POINTS; i++)
+		m_apPushCores[i] = 0;
 	m_PushCompletedMask = 0;
 	m_PushActiveMask = 0;
 	m_PushPointEndTick = 0;
+	m_PushReinforceTick = 0;
 	m_PushForwardActive = false;
 	m_PushParallel = false;
 	m_RegionalBossPointCount = 0;
@@ -829,6 +917,35 @@ void CGameControllerInvasion::OnCharacterSpawn(CCharacter *pChr, bool RequestAI)
 				Profile = INVASION_SKIN_SNIPPER;
 				ApplySnipperSkin(pChr);
 			}
+			else if(!UseElite && g_Config.m_SvMapGenLevel >= 3)
+			{
+				// 5 special carriers at 0.05 each inside [0.12, 0.88)
+				if(CarrierRoll < 0.17f)
+				{
+					Profile = INVASION_SKIN_OUTBACKER;
+					ApplyOutbackerSkin(pChr);
+				}
+				else if(CarrierRoll < 0.22f)
+				{
+					Profile = INVASION_SKIN_WHALER;
+					ApplyWhalerSkin(pChr);
+				}
+				else if(CarrierRoll < 0.27f)
+				{
+					Profile = INVASION_SKIN_FROSTBITE;
+					ApplyFrostbiteSkin(pChr);
+				}
+				else if(CarrierRoll < 0.32f)
+				{
+					Profile = INVASION_SKIN_SLUGGER;
+					ApplySluggerSkin(pChr);
+				}
+				else if(CarrierRoll < 0.37f)
+				{
+					Profile = INVASION_SKIN_SAWBONES;
+					ApplySawbonesSkin(pChr);
+				}
+			}
 			pChr->m_pAI = new CInvasionAI(GameServer(), pChr, Level, Profile);
 
 			pChr->m_IsBot = true;
@@ -1178,13 +1295,33 @@ void CGameControllerInvasion::SetSwitchesActive(bool Active)
 		ClearSwitchRadars();
 }
 
+static bool PushCoreStillAlive(CGameWorld *pWorld, CBuilding *pTarget)
+{
+	if(!pWorld || !pTarget)
+		return false;
+	for(CBuilding *pB = (CBuilding *)pWorld->FindFirst(CGameWorld::ENTTYPE_BUILDING); pB;
+		pB = (CBuilding *)pB->TypeNext())
+	{
+		if(pB == pTarget && pB->m_Life > 0 && pB->m_DeathTimer <= 0)
+			return true;
+	}
+	return false;
+}
+
 void CGameControllerInvasion::ClearPushForward()
 {
+	for(int i = 0; i < INV_MAX_PUSH_POINTS; i++)
+	{
+		if(m_apPushCores[i] && PushCoreStillAlive(&GameServer()->m_World, m_apPushCores[i]))
+			GameServer()->m_World.DestroyEntity(m_apPushCores[i]);
+		m_apPushCores[i] = 0;
+	}
 	m_PushForwardActive = false;
 	m_PushPointCount = 0;
 	m_PushCompletedMask = 0;
 	m_PushActiveMask = 0;
 	m_PushPointEndTick = 0;
+	m_PushReinforceTick = 0;
 	m_PushParallel = false;
 	if(m_pPushRadar)
 		m_pPushRadar->Deactivate();
@@ -1241,127 +1378,127 @@ bool CGameControllerInvasion::BuildPushForwardRoute()
 	}
 
 	m_PushForwardActive = true;
-	m_PushParallel = m_MapTemplate == INV_MAP_LARGE1 && CountHumansAlive() > 1 && m_PushPointCount > 2;
+	m_PushParallel = false;
 	m_PushCompletedMask = 0;
-	ActivatePushForwardGroup();
+	m_PushActiveMask = (1 << m_PushPointCount) - 1;
 	return true;
 }
 
 void CGameControllerInvasion::ActivatePushForwardGroup()
 {
-	const int AllMask = (1 << m_PushPointCount) - 1;
-	const int Remaining = AllMask & ~m_PushCompletedMask;
-	if(!Remaining)
-	{
-		m_PushActiveMask = 0;
-		return;
-	}
-
-	if(m_PushParallel && !m_PushCompletedMask && m_PushPointCount > 1)
-		m_PushActiveMask = (1 << 0) | (1 << 1);
-	else
-	{
-		m_PushActiveMask = 0;
-		for(int i = 0; i < m_PushPointCount; i++)
-			if(Remaining & (1 << i))
-			{
-				m_PushActiveMask = 1 << i;
-				break;
-			}
-	}
-
 	const int Level = max(1, g_Config.m_SvMapGenLevel);
-	int WindowSeconds = 12 + min(8, Level / 10);
-	if(m_MapBiome == PVE_BIOME_BLUE_PLANET && GameServer()->m_pPveDirector)
-	{
-		const int Phase = GameServer()->m_pPveDirector->EnvironmentPhase();
-		if(Phase == PVE_ENV_PHASE_RECOVERY)
-			WindowSeconds += 3;
-	}
-	m_PushPointEndTick = Server()->Tick() + Server()->TickSpeed() * WindowSeconds;
-	m_QuestProgressCounter = 0;
-	for(int i = 0; i < m_PushPointCount; i++)
-		if(!(m_PushCompletedMask & (1 << i)))
-			m_QuestProgressCounter++;
+	const int CoreLife = 120 + Level * 10;
+	m_PushCompletedMask = 0;
+	m_PushActiveMask = 0;
 
-	if(m_pPushRadar)
+	for(int i = 0; i < m_PushPointCount; i++)
 	{
-		int ActivePoint = -1;
-		for(int i = 0; i < m_PushPointCount; i++)
-			if(m_PushActiveMask & (1 << i))
-			{
-				m_pPushRadar->Activate(m_aPushPoints[i]);
-				ActivePoint = i;
-				break;
-			}
-		if(ActivePoint >= 0)
-		{
-			GameServer()->CreateEffect(FX_ELECTRIC, m_aPushPoints[ActivePoint]);
-			GameServer()->CreateSound(m_aPushPoints[ActivePoint], SOUND_WEAPON_SPAWN);
-		}
+		if(m_apPushCores[i] && PushCoreStillAlive(&GameServer()->m_World, m_apPushCores[i]))
+			continue;
+		const vec2 CorePos = m_aPushPoints[i] + vec2(0.0f, -64.0f);
+		CBuilding *pCore = new CBuilding(&GameServer()->m_World, CorePos, BUILDING_GENERATOR, TEAM_NEUTRAL);
+		pCore->SetPveTransient(true);
+		pCore->m_Collision = false;
+		pCore->m_Life = CoreLife;
+		pCore->m_MaxLife = CoreLife;
+		m_apPushCores[i] = pCore;
+		m_PushActiveMask |= (1 << i);
+		GameServer()->CreateEffect(FX_ELECTRIC, CorePos);
+		GameServer()->CreateSound(CorePos, SOUND_WEAPON_SPAWN);
 	}
+
+	m_QuestProgressCounter = m_PushPointCount;
+	m_PushReinforceTick = Server()->Tick() + Server()->TickSpeed() * 6;
+	if(m_pPushRadar && m_PushPointCount > 0)
+		m_pPushRadar->Activate(m_aPushPoints[0]);
 }
 
 void CGameControllerInvasion::TickPushForward()
 {
 	if(!m_PushForwardActive)
 		return;
-	if(m_PushPointEndTick <= Server()->Tick())
-	{
-		GameServer()->SendBroadcast("The front line stalled — retreat failed", -1);
-		ClearPushForward();
-		m_RoundOverTick = Server()->Tick();
-		return;
-	}
 
-	for(int Point = 0; Point < m_PushPointCount; Point++)
+	int Remaining = 0;
+	for(int i = 0; i < m_PushPointCount; i++)
 	{
-		if(!(m_PushActiveMask & (1 << Point)) || (m_PushCompletedMask & (1 << Point)))
+		if(m_PushCompletedMask & (1 << i))
 			continue;
-		bool Reached = false;
-		for(int ClientID = 0; ClientID < MAX_CLIENTS; ClientID++)
+
+		if(!PushCoreStillAlive(&GameServer()->m_World, m_apPushCores[i]))
 		{
-			CPlayer *pPlayer = GameServer()->m_apPlayers[ClientID];
-			if(!IsHumanCoopPlayer(pPlayer) || pPlayer->GetTeam() == TEAM_SPECTATORS)
-				continue;
-			CCharacter *pChr = pPlayer->GetCharacter();
-			if(pChr && pChr->IsAlive() && distance(pChr->m_Pos, m_aPushPoints[Point]) < 190.0f)
+			m_PushCompletedMask |= (1 << i);
+			m_PushActiveMask &= ~(1 << i);
+			m_apPushCores[i] = 0;
+
+			const vec2 DropPos = m_aPushPoints[i] + vec2(0.0f, -32.0f);
+			GameServer()->CreateEffect(FX_GREEN_EXPLOSION, DropPos);
+			GameServer()->CreateSound(DropPos, SOUND_GRENADE_EXPLODE);
+			DropPickup(DropPos, POWERUP_HEALTH, vec2(-3.0f, -6.0f), 0);
+			DropPickup(DropPos, POWERUP_AMMO, vec2(3.0f, -6.0f), 0);
+			for(int c = 0; c < MAX_CLIENTS; c++)
 			{
-				Reached = true;
-				break;
+				CPlayer *pPlayer = GameServer()->m_apPlayers[c];
+				if(IsHumanCoopPlayer(pPlayer) && pPlayer->GetTeam() != TEAM_SPECTATORS)
+					pPlayer->IncreaseGold(4);
 			}
+			GameServer()->SendBroadcast("Enemy core destroyed!", -1);
+			continue;
 		}
-		if(Reached)
-		{
-			m_PushCompletedMask |= 1 << Point;
-			m_PushActiveMask &= ~(1 << Point);
-			GameServer()->CreateEffect(FX_GREEN_EXPLOSION, m_aPushPoints[Point]);
-			GameServer()->CreateSound(m_aPushPoints[Point], SOUND_PICKUP_ARMOR);
-		}
+		Remaining++;
 	}
 
-	const int AllMask = (1 << m_PushPointCount) - 1;
-	if(m_PushCompletedMask == AllMask)
+	m_QuestProgressCounter = Remaining;
+	if(Remaining <= 0)
 	{
-		m_QuestProgressCounter = 0;
 		CompleteCurrentQuest();
 		return;
 	}
-	if(!m_PushActiveMask)
-		ActivatePushForwardGroup();
-	else
+
+	// Point radar to the remaining core closest to an alive human player.
+	vec2 RefPos = vec2(0.0f, 0.0f);
+	bool HasRef = false;
+	for(int c = 0; c < MAX_CLIENTS; c++)
 	{
-		m_QuestProgressCounter = 0;
-		for(int i = 0; i < m_PushPointCount; i++)
-			if(!(m_PushCompletedMask & (1 << i)))
-				m_QuestProgressCounter++;
-		if(m_pPushRadar)
-			for(int i = 0; i < m_PushPointCount; i++)
-				if(m_PushActiveMask & (1 << i))
-				{
-					m_pPushRadar->Activate(m_aPushPoints[i]);
-					break;
-				}
+		CPlayer *pPlayer = GameServer()->m_apPlayers[c];
+		if(IsHumanCoopPlayer(pPlayer) && pPlayer->GetTeam() != TEAM_SPECTATORS && pPlayer->GetCharacter())
+		{
+			RefPos = pPlayer->GetCharacter()->m_Pos;
+			HasRef = true;
+			break;
+		}
+	}
+
+	int BestCore = -1;
+	float BestDist = 1e9f;
+	for(int i = 0; i < m_PushPointCount; i++)
+	{
+		if(m_PushCompletedMask & (1 << i))
+			continue;
+		const vec2 Pos = m_apPushCores[i] ? m_apPushCores[i]->m_Pos : m_aPushPoints[i];
+		const float Dist = HasRef ? distance(RefPos, Pos) : (float)i;
+		if(BestCore < 0 || Dist < BestDist)
+		{
+			BestCore = i;
+			BestDist = Dist;
+		}
+	}
+	if(m_pPushRadar && BestCore >= 0)
+		m_pPushRadar->Activate(m_apPushCores[BestCore] ? m_apPushCores[BestCore]->m_Pos : m_aPushPoints[BestCore]);
+
+	// Surviving cores pulse energy and call in light local reinforcements, so destroying them lowers pressure.
+	if(m_PushReinforceTick <= Server()->Tick() && BestCore >= 0)
+	{
+		m_PushReinforceTick = Server()->Tick() + Server()->TickSpeed() * 7;
+		const vec2 PulsePos = m_apPushCores[BestCore] ? m_apPushCores[BestCore]->m_Pos : m_aPushPoints[BestCore];
+		GameServer()->CreateEffect(FX_ELECTRIC, PulsePos);
+		const int ReinforceCap = min(m_QuestWaveSize, 3 + Remaining * 2);
+		if(CountBots() < ReinforceCap)
+		{
+			if(m_EnemiesLeft <= 0)
+				m_EnemiesLeft = 1;
+			m_GroupSpawnPos = m_aPushPoints[BestCore];
+			GameServer()->AddBot();
+		}
 	}
 }
 
@@ -2362,18 +2499,25 @@ void CGameControllerInvasion::DebugBossState(char *pBuffer, int Size)
 		GameServer()->m_apPlayers[1] ? GameServer()->m_apPlayers[1]->GetGold() : -1);
 }
 
-void CGameControllerInvasion::DebugMakeCarrier(CCharacter *pBot, bool Scissors)
+void CGameControllerInvasion::DebugMakeCarrier(CCharacter *pBot, int CarrierWeapon)
 {
 	CWeapon *pActive = pBot->GetWeapon();
 	pBot->ReleaseWeapons();
 	if(pActive)
 		pActive->Clear();
 	delete pBot->m_pAI;
-	if(Scissors)
-		ApplySnipperSkin(pBot);
-	else
-		ApplyFlailBruteSkin(pBot);
-	pBot->m_pAI = new CInvasionAI(GameServer(), pBot, 3, Scissors ? INVASION_SKIN_SNIPPER : INVASION_SKIN_FLAIL_BRUTE);
+	EInvasionSkinId SkinId = INVASION_SKIN_FLAIL_BRUTE;
+	switch(CarrierWeapon)
+	{
+	case 1: ApplySnipperSkin(pBot); SkinId = INVASION_SKIN_SNIPPER; break;
+	case 2: ApplyOutbackerSkin(pBot); SkinId = INVASION_SKIN_OUTBACKER; break;
+	case 3: ApplyWhalerSkin(pBot); SkinId = INVASION_SKIN_WHALER; break;
+	case 4: ApplyFrostbiteSkin(pBot); SkinId = INVASION_SKIN_FROSTBITE; break;
+	case 5: ApplySluggerSkin(pBot); SkinId = INVASION_SKIN_SLUGGER; break;
+	case 6: ApplySawbonesSkin(pBot); SkinId = INVASION_SKIN_SAWBONES; break;
+	default: ApplyFlailBruteSkin(pBot); SkinId = INVASION_SKIN_FLAIL_BRUTE; break;
+	}
+	pBot->m_pAI = new CInvasionAI(GameServer(), pBot, 3, SkinId);
 	pBot->m_pAI->OnCharacterSpawn(pBot);
 }
 #endif

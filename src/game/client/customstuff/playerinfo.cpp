@@ -122,6 +122,11 @@ void CPlayerInfo::Reset()
 	m_Flail = CFlailSim();
 	m_FlailFloor = 1e9f;
 	m_Scissors = CScissorsAnim();
+	m_SpecialAttackAge = -1.0f;
+	m_SpecialWeaponHidden = false;
+	m_HarpoonEmpty = false;
+	m_FrozenStartTick = 0;
+	m_LastCryoEmitTick = -100;
 	m_ReleasedCharge = 0;
 	m_HeldCharge = 0;
 	m_SeenAttackTick = 0;

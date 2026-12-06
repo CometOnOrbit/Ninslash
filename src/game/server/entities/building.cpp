@@ -523,6 +523,12 @@ void CBuilding::TakeDamage(int Damage, const CAttackSource &Source, vec2 Force)
 		if(pOwner && !pOwner->m_IsBot)
 			return;
 	}
+	if(m_Type == BUILDING_GENERATOR && m_PveTransient && Damage > 0)
+	{
+		CPlayer *pOwner = (Owner >= 0 && Owner < MAX_CLIENTS) ? GameServer()->m_apPlayers[Owner] : 0;
+		if(!pOwner || pOwner->m_IsBot)
+			return;
+	}
 	if(Damage < 0 && GameServer()->m_pPveDirector)
 		Damage = -GameServer()->m_pPveDirector->ModifyBuildingRepair(Owner, -Damage);
 	else if(Damage > 0 && GameServer()->m_pPveDirector)

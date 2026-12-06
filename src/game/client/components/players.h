@@ -38,8 +38,30 @@ class CPlayers : public CComponent
 	int m_NextSevered = 0;
 	void RenderSevered();
 
+	struct SSpecialFx
+	{
+		int m_Kind = 0; // 1=parry_flash, 2=ice_shard, 3=frost_puff, 4=saw_spark
+		vec2 m_Pos;
+		vec2 m_Vel;
+		float m_Rot = 0.0f;
+		float m_RotSpeed = 0.0f;
+		float m_Age = -1.0f;
+		float m_Life = 0.0f;
+		int m_Variant = 0;
+	};
+	enum { MAX_SPECIAL_FX = 128 };
+	SSpecialFx m_aSpecialFx[MAX_SPECIAL_FX];
+	int m_NextSpecialFx = 0;
+	int m_LastSawSparkTick = -100;
+	void RenderSpecialFx();
+	void RenderWeaponShots();
+
   public:
 	void AddSevered(vec2 Pos, int ClientID, int Part, int Angle);
+	void AddParryFlash(vec2 Pos);
+	void AddShatter(vec2 Pos);
+	void AddFrostPuff(vec2 Pos, vec2 Dir);
+	void AddSawSpark(vec2 Pos, vec2 Normal);
 	virtual void OnReset();
 	virtual void OnRender();
 };

@@ -10,6 +10,7 @@
 
 #include <game/flail.h>
 #include <game/scissors.h>
+#include <game/special_weapons.h>
 #include <game/gamecore.h> // get_angle
 #include <game/npc.h>
 #include <game/pve/pve_roguelite.h>
@@ -716,6 +717,42 @@ void CPlayers::RenderPlayer(const CNetObj_Character *pPrevChar,
 
 	const bool IsFlail = HasWeapon && WeaponHasBehavior(WeaponDefinition, WEAPON_BEHAVIOR_FLAIL);
 	const bool IsScissors = HasWeapon && WeaponHasBehavior(WeaponDefinition, WEAPON_BEHAVIOR_SCISSORS);
+	const bool IsParryBat = HasWeapon && WeaponHasBehavior(WeaponDefinition, WEAPON_BEHAVIOR_PARRY);
+	const bool IsBoomerang = HasWeapon && WeaponHasBehavior(WeaponDefinition, WEAPON_BEHAVIOR_BOOMERANG);
+	if(IsParryBat)
+	{
+		const float Age = Player.m_AttackTick > 0
+			? (Client()->GameTick() - Player.m_AttackTick + IntraTick)
+			: -1.0f;
+		pCustomPlayerInfo->m_SpecialAttackAge = (Age >= 0.0f && Age < (float)BAT_SWING_TOTAL_TICKS) ? Age : -1.0f;
+	}
+	else
+		pCustomPlayerInfo->m_SpecialAttackAge = -1.0f;
+	pCustomPlayerInfo->m_SpecialWeaponHidden = false;
+	pCustomPlayerInfo->m_HarpoonEmpty = false;
+	const bool IsHarpoon = HasWeapon && WeaponHasBehavior(WeaponDefinition, WEAPON_BEHAVIOR_HARPOON);
+	if(IsBoomerang || IsHarpoon)
+	{
+		if(IsBoomerang)
+			pCustomPlayerInfo->m_HeldCharge = max(0, Player.m_ChargeLevel);
+		const int NumShots = Client()->SnapNumItems(IClient::SNAP_CURRENT);
+		for(int s = 0; s < NumShots; s++)
+		{
+			IClient::CSnapItem SItem;
+			const void *pSData = Client()->SnapGetItem(IClient::SNAP_CURRENT, s, &SItem);
+			if(SItem.m_Type == NETOBJTYPE_WEAPONSHOT)
+			{
+				const CNetObj_WeaponShot *pShot = (const CNetObj_WeaponShot *)pSData;
+				if(pShot->m_Owner == pInfo.m_ClientID)
+				{
+					if(IsBoomerang && pShot->m_Kind == WEAPONSHOT_BOOMERANG)
+						pCustomPlayerInfo->m_SpecialWeaponHidden = true;
+					if(IsHarpoon && pShot->m_Kind == WEAPONSHOT_HARPOON)
+						pCustomPlayerInfo->m_HarpoonEmpty = true;
+				}
+			}
+		}
+	}
 	if(IsFlail || IsScissors)
 	{
 		if(IsFlail)
@@ -896,19 +933,45 @@ void CPlayers::RenderPlayer(const CNetObj_Character *pPrevChar,
 
 			{
 				p.y += Offset.y;
-				RenderTools()->RenderWeapon(Player.m_WeaponSpec, p, Dir, WEAPON_GAME_SIZE);
+				const bool IsHarpoonW = WeaponHasBehavior(WeaponDefinition, WEAPON_BEHAVIOR_HARPOON);
+				const bool IsSawW = WeaponHasBehavior(WeaponDefinition, WEAPON_BEHAVIOR_SAWBLADE);
+				if(IsHarpoonW && pCustomPlayerInfo->m_HarpoonEmpty)
+				{
+					Graphics()->QuadsEnd();
+					Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS2].m_Id);
+					Graphics()->QuadsBegin();
+					Graphics()->QuadsSetRotation(Angle);
+					Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+					RenderTools()->SelectSprite(SPRITE_HARPOON_GUN_EMPTY, Dir.x < 0 ? SPRITE_FLAG_FLIP_Y : 0);
+					const ivec2 WSz = WeaponVisual.m_VisualSize;
+					IGraphics::CQuadItem Q(p.x, p.y, int(WEAPON_GAME_SIZE) * WSz.x, int(WEAPON_GAME_SIZE) * WSz.y);
+					Graphics()->QuadsDraw(&Q, 1);
+					Graphics()->QuadsEnd();
+				}
+				else
+				{
+					RenderTools()->RenderWeapon(Player.m_WeaponSpec, p, Dir, WEAPON_GAME_SIZE);
+					Graphics()->QuadsEnd();
+				}
 
-				// RenderTools()->DrawSprite(p.x, p.y, g_pData->m_Weapons.m_aId[iw].m_VisualSize*WeaponScale);
-
-				Graphics()->QuadsEnd();
+				// Store exact world muzzle pos for harpoon rope & cryo nozzle
+				{
+					vec2 Moff = WeaponVisual.m_MuzzleOffset;
+					vec2 DirY(-Dir.y, Dir.x);
+					if(Dir.x < 0)
+						Moff.y = -Moff.y;
+					pCustomPlayerInfo->m_MuzzlePos = p + Dir * Moff.x + DirY * Moff.y;
+					pCustomPlayerInfo->m_MuzzleDir = Dir;
+				}
 
 				RenderHand(&RenderInfo, p, Direction, -1.8f * pi / 4, WeaponVisual.m_HandOffset);
 
-				// muzzle
+				// muzzle (skip generic gunpowder muzzle flash for harpoon and saw launcher)
+				const bool SkipGunMuzzle = (WeaponCombat.m_FiringType == WFT_HOLD) || IsHarpoonW || IsSawW;
 
 				if(Player.m_AttackTick && Player.m_AttackTick != pCustomPlayerInfo->m_MuzzleTick)
 				{
-					if(WeaponCombat.m_FiringType != WFT_HOLD)
+					if(!SkipGunMuzzle)
 					{
 						vec2 Moff = WeaponVisual.m_MuzzleOffset;
 						vec2 DirY(-Dir.y, Dir.x);
@@ -917,7 +980,7 @@ void CPlayers::RenderPlayer(const CNetObj_Character *pPrevChar,
 					}
 				}
 
-				if(WeaponCombat.m_FiringType != WFT_HOLD)
+				if(!SkipGunMuzzle)
 				{
 					pCustomPlayerInfo->AddMuzzle(Player.m_AttackTick);
 
@@ -1476,8 +1539,8 @@ void CPlayers::RenderPlayer(const CNetObj_Character *pPrevChar,
 		pCustomPlayerInfo->m_BombCarrier = true;
 	else
 		pCustomPlayerInfo->m_BombCarrier = false;
-	// get mask / gear
-	pCustomPlayerInfo->m_Mask = s >> STATUS_MASK1;
+	// get mask / gear (mask out CHILLED/FROZEN/DAZED bits above STATUS_MASK3)
+	pCustomPlayerInfo->m_Mask = (s >> STATUS_MASK1) & 7;
 
 	if(pCustomPlayerInfo->m_Mask < 0 || pCustomPlayerInfo->m_Mask > 5)
 		pCustomPlayerInfo->m_Mask = 0;
@@ -1505,10 +1568,79 @@ void CPlayers::RenderPlayer(const CNetObj_Character *pPrevChar,
 	pCustomPlayerInfo->Update(Position);
 	// pCustomPlayerInfo->UpdatePhysics(vec2(Player.m_VelX, Player.m_VelY), vec2(Prev.m_VelX, Prev.m_VelY));
 
+	const bool IsCryo = HasWeapon && WeaponHasBehavior(WeaponDefinition, WEAPON_BEHAVIOR_CRYO);
+	if(!Paused && IsCryo && Player.m_AttackTick > Client()->GameTick() - 4)
+	{
+		const int CurT = Client()->GameTick();
+		if(CurT != pCustomPlayerInfo->m_LastCryoEmitTick && (CurT % 2) == 0)
+		{
+			pCustomPlayerInfo->m_LastCryoEmitTick = CurT;
+			const vec2 Muzzle = length(pCustomPlayerInfo->m_MuzzlePos) > 1.0f
+				? pCustomPlayerInfo->m_MuzzlePos
+				: (Position + vec2(0.0f, -16.0f) + Direction * 52.0f);
+			AddFrostPuff(Muzzle, Direction);
+		}
+	}
+
 	// set correct shader
 	RenderTools()->SetShadersForPlayer(pCustomPlayerInfo);
+	// STATUS_CHILLED (40%) / STATUS_FROZEN (75%) body ice tint
+	const bool IsFrozen = (Player.m_Status & (1 << STATUS_FROZEN)) != 0;
+	const bool IsChilled = (Player.m_Status & (1 << STATUS_CHILLED)) != 0;
+	if(IsFrozen || IsChilled)
+	{
+		const vec4 IceCol(92.0f / 255.0f, 178.0f / 255.0f, 232.0f / 255.0f, 1.0f);
+		const float Blend = IsFrozen ? 0.75f : 0.40f;
+		RenderInfo.m_ColorBody = mix(RenderInfo.m_ColorBody, IceCol, Blend);
+		RenderInfo.m_ColorSkin = mix(RenderInfo.m_ColorSkin, IceCol, Blend);
+		RenderInfo.m_ColorFeet = mix(RenderInfo.m_ColorFeet, IceCol, Blend);
+	}
+	if(IsFrozen)
+	{
+		if(pCustomPlayerInfo->m_FrozenStartTick == 0)
+			pCustomPlayerInfo->m_FrozenStartTick = Client()->GameTick();
+	}
+	else
+		pCustomPlayerInfo->m_FrozenStartTick = 0;
+
 	RenderTools()->RenderPlayer(
 		&CustomStuff()->m_aPlayerInfo[pInfo.m_ClientID], &RenderInfo, Player.m_Emote, Direction, Position);
+
+	if(IsFrozen)
+	{
+		const float FAge = max(0.0f, Client()->GameTick() - pCustomPlayerInfo->m_FrozenStartTick + IntraTick);
+		const float PopScale = mix(1.3f, 1.0f, clamp(FAge / 4.0f, 0.0f, 1.0f));
+		const float ShellSz = 90.0f * PopScale;
+		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS2].m_Id);
+		Graphics()->QuadsBegin();
+		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 0.92f);
+		Graphics()->QuadsSetRotation(0.0f);
+		RenderTools()->SelectSprite(SPRITE_ICE_SHELL);
+		IGraphics::CQuadItem Q(Position.x, Position.y - 16.0f, ShellSz, ShellSz);
+		Graphics()->QuadsDraw(&Q, 1);
+		Graphics()->QuadsEnd();
+	}
+
+	// STATUS_DAZED: 3 stun stars orbiting above head (HANDOFF Section 4)
+	if(Player.m_Status & (1 << STATUS_DAZED))
+	{
+		const float BasePhase = (Client()->GameTick() + IntraTick) * (18.0f * pi / 180.0f);
+		const vec2 Center = Position + vec2(0.0f, -54.0f);
+		Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS2].m_Id);
+		Graphics()->QuadsBegin();
+		Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+		RenderTools()->SelectSprite(SPRITE_STUN_STAR);
+		for(int s = 0; s < 3; s++)
+		{
+			const float ph = BasePhase + s * (2.0f * pi / 3.0f);
+			const float sc = (1.0f + 0.2f * sinf(ph)) * 15.0f;
+			const vec2 sp = Center + vec2(cosf(ph) * 18.0f, sinf(ph) * 5.0f);
+			Graphics()->QuadsSetRotation(ph * 0.5f);
+			IGraphics::CQuadItem Quad(sp.x, sp.y, sc, sc);
+			Graphics()->QuadsDraw(&Quad, 1);
+		}
+		Graphics()->QuadsEnd();
+	}
 
 	// iron man jetpack
 	if(Player.m_HandJetpack)
@@ -1802,6 +1934,281 @@ void CPlayers::RenderSevered()
 	}
 }
 
+void CPlayers::AddParryFlash(vec2 Pos)
+{
+	SSpecialFx &Fx = m_aSpecialFx[m_NextSpecialFx++ % MAX_SPECIAL_FX];
+	Fx = SSpecialFx{};
+	Fx.m_Kind = 1;
+	Fx.m_Pos = Pos;
+	Fx.m_Age = 0.0f;
+	Fx.m_Life = 3.0f / 50.0f; // 3 ticks
+	Fx.m_RotSpeed = 20.0f * pi / 180.0f * 50.0f;
+}
+
+void CPlayers::AddShatter(vec2 Pos)
+{
+	// 10 ice shards flying upward (-160..-20 deg) + 1 large frost puff
+	for(int i = 0; i < 10; i++)
+	{
+		SSpecialFx &Fx = m_aSpecialFx[m_NextSpecialFx++ % MAX_SPECIAL_FX];
+		Fx = SSpecialFx{};
+		Fx.m_Kind = 2;
+		Fx.m_Pos = Pos + vec2((frandom() - 0.5f) * 20.0f, (frandom() - 0.5f) * 28.0f);
+		const float Ang = (-160.0f + frandom() * 140.0f) * pi / 180.0f;
+		const float Spd = (5.0f + frandom() * 4.0f) * 50.0f;
+		Fx.m_Vel = vec2(cosf(Ang) * Spd, sinf(Ang) * Spd);
+		Fx.m_Rot = frandom() * pi * 2.0f;
+		Fx.m_RotSpeed = (25.0f * pi / 180.0f) * 50.0f * (i % 2 ? 1.0f : -1.0f);
+		Fx.m_Age = 0.0f;
+		Fx.m_Life = 1.2f;
+		Fx.m_Variant = i & 1;
+	}
+	SSpecialFx &Puff = m_aSpecialFx[m_NextSpecialFx++ % MAX_SPECIAL_FX];
+	Puff = SSpecialFx{};
+	Puff.m_Kind = 3;
+	Puff.m_Pos = Pos;
+	Puff.m_Age = 0.0f;
+	Puff.m_Life = 0.35f;
+	Puff.m_Variant = 1; // big shatter puff
+}
+
+void CPlayers::AddFrostPuff(vec2 Pos, vec2 Dir)
+{
+	SSpecialFx &Fx = m_aSpecialFx[m_NextSpecialFx++ % MAX_SPECIAL_FX];
+	Fx = SSpecialFx{};
+	Fx.m_Kind = 3;
+	Fx.m_Pos = Pos;
+	const float Ang = atan2f(Dir.y, Dir.x) + (frandom() - 0.5f) * (24.0f * pi / 180.0f);
+	Fx.m_Vel = vec2(cosf(Ang), sinf(Ang)) * 350.0f;
+	Fx.m_Rot = frandom() * pi * 2.0f;
+	Fx.m_RotSpeed = (9.0f * pi / 180.0f) * 50.0f;
+	Fx.m_Age = 0.0f;
+	Fx.m_Life = 16.0f / 50.0f;
+	Fx.m_Variant = 0;
+}
+
+void CPlayers::AddSawSpark(vec2 Pos, vec2 Normal)
+{
+	SSpecialFx &Fx = m_aSpecialFx[m_NextSpecialFx++ % MAX_SPECIAL_FX];
+	Fx = SSpecialFx{};
+	Fx.m_Kind = 4;
+	Fx.m_Pos = Pos;
+	Fx.m_Rot = atan2f(Normal.y, Normal.x);
+	Fx.m_Age = 0.0f;
+	Fx.m_Life = 5.0f / 50.0f;
+}
+
+void CPlayers::RenderSpecialFx()
+{
+	const float Dt = Client()->RenderFrameTime();
+	Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS2].m_Id);
+	Graphics()->QuadsBegin();
+	for(auto &Fx : m_aSpecialFx)
+	{
+		if(Fx.m_Age < 0.0f || Fx.m_Life <= 0.0f)
+			continue;
+		Fx.m_Age += Dt;
+		if(Fx.m_Age >= Fx.m_Life)
+		{
+			Fx.m_Age = -1.0f;
+			continue;
+		}
+		const float t = clamp(Fx.m_Age / Fx.m_Life, 0.0f, 1.0f);
+		if(Fx.m_Kind == 1) // parry_flash
+		{
+			const float Sc = mix(0.8f, 1.2f, t) * 64.0f * 0.47f;
+			Fx.m_Rot += Fx.m_RotSpeed * Dt;
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f - t);
+			Graphics()->QuadsSetRotation(Fx.m_Rot);
+			RenderTools()->SelectSprite(SPRITE_PARRY_FLASH);
+			IGraphics::CQuadItem Q(Fx.m_Pos.x, Fx.m_Pos.y, Sc, Sc);
+			Graphics()->QuadsDraw(&Q, 1);
+		}
+		else if(Fx.m_Kind == 2) // ice_shard
+		{
+			Fx.m_Vel.y += 0.5f * 50.0f * 50.0f * Dt;
+			vec2 Next = Fx.m_Pos + Fx.m_Vel * Dt;
+			if(Collision()->CheckPoint(Next))
+				Fx.m_Vel = vec2(0.0f, 0.0f);
+			else
+			{
+				Fx.m_Pos = Next;
+				Fx.m_Rot += Fx.m_RotSpeed * Dt;
+			}
+			const float Sz = 15.0f;
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, clamp(1.2f - t, 0.0f, 1.0f));
+			Graphics()->QuadsSetRotation(Fx.m_Rot);
+			RenderTools()->SelectSprite(Fx.m_Variant ? SPRITE_ICE_SHARD_1 : SPRITE_ICE_SHARD_0);
+			IGraphics::CQuadItem Q(Fx.m_Pos.x, Fx.m_Pos.y, Sz, Sz);
+			Graphics()->QuadsDraw(&Q, 1);
+		}
+		else if(Fx.m_Kind == 3) // frost_puff
+		{
+			Fx.m_Pos += Fx.m_Vel * Dt;
+			Fx.m_Rot += Fx.m_RotSpeed * Dt;
+			const int Frame = Fx.m_Variant ? 3 : clamp((int)(t * 4.0f), 0, 3);
+			const float Sc = (Fx.m_Variant ? 3.0f : mix(1.2f, 3.0f, t)) * 15.0f;
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, Fx.m_Variant ? (1.0f - t) : 1.0f);
+			Graphics()->QuadsSetRotation(Fx.m_Rot);
+			RenderTools()->SelectSprite(SPRITE_FROST_PUFF_0 + Frame);
+			IGraphics::CQuadItem Q(Fx.m_Pos.x, Fx.m_Pos.y, Sc, Sc);
+			Graphics()->QuadsDraw(&Q, 1);
+		}
+		else if(Fx.m_Kind == 4) // saw_spark
+		{
+			const float Sz = 15.0f * 1.6f;
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f - t);
+			Graphics()->QuadsSetRotation(Fx.m_Rot);
+			RenderTools()->SelectSprite(SPRITE_SAW_SPARK);
+			IGraphics::CQuadItem Q(Fx.m_Pos.x, Fx.m_Pos.y, Sz, Sz);
+			Graphics()->QuadsDraw(&Q, 1);
+		}
+	}
+	Graphics()->QuadsEnd();
+}
+
+void CPlayers::RenderWeaponShots()
+{
+	const float IntraTick = Client()->IntraGameTick();
+	const int CurTick = Client()->GameTick();
+	const int Num = Client()->SnapNumItems(IClient::SNAP_CURRENT);
+
+	for(int i = 0; i < Num; i++)
+	{
+		IClient::CSnapItem Item;
+		const void *pData = Client()->SnapGetItem(IClient::SNAP_CURRENT, i, &Item);
+		if(Item.m_Type != NETOBJTYPE_WEAPONSHOT)
+			continue;
+
+		const CNetObj_WeaponShot *pCur = (const CNetObj_WeaponShot *)pData;
+		const CNetObj_WeaponShot *pPrev = (const CNetObj_WeaponShot *)Client()->SnapFindItem(
+			IClient::SNAP_PREV, NETOBJTYPE_WEAPONSHOT, Item.m_ID);
+
+		const vec2 Pos = pPrev
+			? mix(vec2((float)pPrev->m_X, (float)pPrev->m_Y), vec2((float)pCur->m_X, (float)pCur->m_Y), IntraTick)
+			: vec2((float)pCur->m_X, (float)pCur->m_Y);
+
+		if(pCur->m_Kind == WEAPONSHOT_BOOMERANG)
+		{
+			const vec2 Vel(pCur->m_VelX / 100.0f, pCur->m_VelY / 100.0f);
+			const float Spin = (CurTick - pCur->m_StartTick + IntraTick) * (18.0f * pi / 180.0f);
+			const float Sz = 96.0f * 0.47f;
+			static const float s_aGhostAlpha[3] = {0.38f, 0.22f, 0.12f};
+
+			Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS2].m_Id);
+			Graphics()->QuadsBegin();
+			RenderTools()->SelectSprite(SPRITE_WEAPON_BOOMERANG);
+			for(int g = 3; g >= 1; g--)
+			{
+				const vec2 GPos = Pos - Vel * (float)g;
+				Graphics()->SetColor(1.0f, 0.85f, 0.65f, s_aGhostAlpha[g - 1]);
+				Graphics()->QuadsSetRotation(Spin - g * (18.0f * pi / 180.0f));
+				IGraphics::CQuadItem GQ(GPos.x, GPos.y, Sz, Sz);
+				Graphics()->QuadsDraw(&GQ, 1);
+			}
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+			Graphics()->QuadsSetRotation(Spin);
+			IGraphics::CQuadItem Q(Pos.x, Pos.y, Sz, Sz);
+			Graphics()->QuadsDraw(&Q, 1);
+			Graphics()->QuadsEnd();
+		}
+		else if(pCur->m_Kind == WEAPONSHOT_HARPOON)
+		{
+			const vec2 BoltDir = length(vec2((float)pCur->m_VelX, (float)pCur->m_VelY)) > 0.1f
+				? normalize(vec2((float)pCur->m_VelX, (float)pCur->m_VelY))
+				: vec2(1.0f, 0.0f);
+			const float BoltAngle = atan2f(BoltDir.y, BoltDir.x);
+			const float Scale = 0.47f;
+			const vec2 EyePos = Pos - BoltDir * (92.0f * Scale);
+
+			// Emit spark on wall anchor transition
+			if(pPrev && pPrev->m_State == HARPOON_FLYING && pCur->m_State == HARPOON_ANCHORED_WALL)
+				AddSawSpark(Pos, -BoltDir);
+
+			// Rope from owner's muzzle to bolt eye
+			if(pCur->m_Owner >= 0 && pCur->m_Owner < MAX_CHARACTERS &&
+			   m_pClient->m_Snap.m_aCharacters[pCur->m_Owner].m_Active)
+			{
+				const CNetObj_Character &OCur = m_pClient->m_Snap.m_aCharacters[pCur->m_Owner].m_Cur;
+				const CNetObj_Character &OPrev = m_pClient->m_Snap.m_aCharacters[pCur->m_Owner].m_Prev;
+				const vec2 OPos = mix(vec2((float)OPrev.m_X, (float)OPrev.m_Y), vec2((float)OCur.m_X, (float)OCur.m_Y), IntraTick);
+				const float OAng = OCur.m_Angle / 256.0f;
+				const vec2 StoredMuzzle = CustomStuff()->m_aPlayerInfo[pCur->m_Owner].m_MuzzlePos;
+				const vec2 Muzzle = (length(StoredMuzzle) > 1.0f && distance(StoredMuzzle, OPos) < 120.0f)
+					? StoredMuzzle
+					: (OPos + vec2(0.0f, -16.0f) + vec2(cosf(OAng), sinf(OAng)) * 44.0f);
+				const bool Taut = (pCur->m_State == HARPOON_HOOKED_CHAR || pCur->m_State == HARPOON_ANCHORED_WALL);
+				const float Sag = Taut ? 0.0f : 20.0f;
+				const vec2 Mid = (Muzzle + EyePos) * 0.5f + vec2(0.0f, Sag);
+				const float RopeLen = max(1.0f, distance(Muzzle, EyePos));
+				const int Segs = clamp((int)ceilf(RopeLen / 15.0f), 1, 64);
+
+				Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS2].m_Id);
+				Graphics()->QuadsBegin();
+				Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+				RenderTools()->SelectSprite(SPRITE_HARPOON_ROPE);
+				for(int s = 0; s < Segs; s++)
+				{
+					const float t0 = s / (float)Segs;
+					const float t1 = (s + 1) / (float)Segs;
+					const vec2 P0 = Muzzle * ((1.0f - t0) * (1.0f - t0)) + Mid * (2.0f * (1.0f - t0) * t0) + EyePos * (t0 * t0);
+					const vec2 P1 = Muzzle * ((1.0f - t1) * (1.0f - t1)) + Mid * (2.0f * (1.0f - t1) * t1) + EyePos * (t1 * t1);
+					const vec2 D = P1 - P0;
+					const float L = max(1.0f, length(D));
+					const vec2 C = (P0 + P1) * 0.5f;
+					Graphics()->QuadsSetRotation(atan2f(D.y, D.x));
+					IGraphics::CQuadItem RQ(C.x, C.y, L, 15.0f);
+					Graphics()->QuadsDraw(&RQ, 1);
+				}
+				Graphics()->QuadsEnd();
+			}
+
+			// Bolt sprite (pivot at tip (95,16) -> center sits 48*Scale behind Pos)
+			const vec2 BoltCenter = Pos - BoltDir * (48.0f * Scale);
+			Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS2].m_Id);
+			Graphics()->QuadsBegin();
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+			Graphics()->QuadsSetRotation(BoltAngle);
+			RenderTools()->SelectSprite(SPRITE_HARPOON_BOLT);
+			IGraphics::CQuadItem BQ(BoltCenter.x, BoltCenter.y, 96.0f * Scale, 32.0f * Scale);
+			Graphics()->QuadsDraw(&BQ, 1);
+			Graphics()->QuadsEnd();
+		}
+		else if(pCur->m_Kind == WEAPONSHOT_SAWBLADE)
+		{
+			const bool Embedded = pCur->m_State == SAWBLADE_EMBEDDED;
+			const float Spin = (CurTick - pCur->m_StartTick + IntraTick) * (50.0f * pi / 180.0f);
+			const int Sprite = Embedded ? SPRITE_SAW_BLUR : ((CurTick & 1) ? SPRITE_SAW_BLUR : SPRITE_SAW_BLADE);
+			const float Sz = 64.0f * 0.47f;
+
+			// Emit bounce sparks on velocity flip or periodic embedded edge sparks every 3 ticks
+			if(pPrev && !Embedded)
+			{
+				const vec2 PrevV((float)pPrev->m_VelX, (float)pPrev->m_VelY);
+				const vec2 CurV((float)pCur->m_VelX, (float)pCur->m_VelY);
+				if(dot(PrevV, CurV) < 0.0f)
+					AddSawSpark(Pos, length(CurV) > 1.0f ? normalize(CurV) : vec2(0.0f, -1.0f));
+			}
+			else if(Embedded && (CurTick % 3) == 0 && m_LastSawSparkTick != CurTick)
+			{
+				const float Side = ((CurTick / 3) & 1) ? 1.0f : -1.0f;
+				AddSawSpark(Pos + vec2(Side * 8.0f, -6.0f), vec2(Side, -1.0f));
+			}
+
+			Graphics()->TextureSet(g_pData->m_aImages[IMAGE_WEAPONS2].m_Id);
+			Graphics()->QuadsBegin();
+			Graphics()->SetColor(1.0f, 1.0f, 1.0f, 1.0f);
+			Graphics()->QuadsSetRotation(Spin);
+			RenderTools()->SelectSprite(Sprite);
+			IGraphics::CQuadItem Q(Pos.x, Pos.y, Sz, Sz);
+			Graphics()->QuadsDraw(&Q, 1);
+			Graphics()->QuadsEnd();
+		}
+	}
+	if((CurTick % 3) == 0)
+		m_LastSawSparkTick = CurTick;
+}
+
 void CPlayers::OnRender()
 {
 	CustomStuff()->ClearImpacts();
@@ -1878,6 +2285,9 @@ void CPlayers::OnRender()
 				RenderPlayer(&PrevChar, &CurChar, &Info, &Info);
 		}
 	}
+
+	RenderWeaponShots();
+	RenderSpecialFx();
 
 	// get weapons and kits
 	for(int i = 0; i < MAX_CLIENTS; i++)

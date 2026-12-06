@@ -54,6 +54,7 @@ CProjectile::CProjectile(CGameWorld *pGameWorld,
 	m_OwnerBuilding = 0;
 	BounceTick = 0;
 	m_SkipCollision = false;
+	m_Parried = false;
 
 	UpdateStats();
 
@@ -63,6 +64,31 @@ CProjectile::CProjectile(CGameWorld *pGameWorld,
 void CProjectile::Reset()
 {
 	GameServer()->m_World.DestroyEntity(this);
+}
+
+vec2 CProjectile::CurrentPos()
+{
+	return GetPos((Server()->Tick() - m_StartTick) / (float)Server()->TickSpeed());
+}
+
+bool CProjectile::TryParry(int NewOwner, const CAttackSource &NewSource, vec2 NewDir)
+{
+	if(m_Parried || m_Owner == NewOwner)
+		return false;
+	m_Parried = true;
+	m_Pos = CurrentPos();
+	m_StartTick = Server()->Tick();
+	m_Owner = NewOwner;
+	m_Source = NewSource;
+	m_OwnerBuilding = 0;
+	m_Direction = length(NewDir) > 0.001f ? normalize(NewDir) : -m_Direction;
+	m_Vel2 = vec2(0.0f, 0.0f);
+	m_Speed *= 1.3f;
+	m_Damage = max(1, (int)(m_Damage * 1.5f + 0.5f));
+	m_LifeSpan = max(m_LifeSpan, Server()->TickSpeed());
+	m_pPenetratedCharacter = 0;
+	m_pPenetratedDroid = 0;
+	return true;
 }
 
 void CProjectile::UpdateStats()

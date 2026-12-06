@@ -25,7 +25,7 @@ def AttackSourceFields():
 	]
 
 # keep masks at the end
-Statuses = ["SPAWNING", "AFLAME", "SLOWED", "ELECTRIC", "DEATHRAY", "SHIELD", "DASH", "INVISIBILITY", "SLOWMOVING", "BOMBCARRIER", "MASK1", "MASK2", "MASK3"]
+Statuses = ["SPAWNING", "AFLAME", "SLOWED", "ELECTRIC", "DEATHRAY", "SHIELD", "DASH", "INVISIBILITY", "SLOWMOVING", "BOMBCARRIER", "MASK1", "MASK2", "MASK3", "CHILLED", "FROZEN", "DAZED"]
 
 BallStatuses = ["STATIONARY", "SUPER"]
 
@@ -756,6 +756,23 @@ Objects = [
 		NetIntRange("m_Part", 0, 3),
 		NetIntAny("m_Angle"),
 	]),
+
+	# Special weapon projectile: 0 boomerang, 1 harpoon bolt, 2 saw blade. State per kind is listed in
+	# src/game/special_weapons.h. Owner draws the harpoon rope from its muzzle.
+	NetObject("WeaponShot", [
+		NetIntAny("m_X"),
+		NetIntAny("m_Y"),
+		NetIntAny("m_VelX"),
+		NetIntAny("m_VelY"),
+		NetIntRange("m_Kind", 0, 2),
+		NetIntRange("m_State", 0, 3),
+		NetIntRange("m_Owner", -1, 'MAX_CHARACTERS-1'),
+		NetIntAny("m_StartTick"),
+	]),
+	NetEvent("Shatter:Common", [
+		NetIntRange("m_ClientID", 0, 'MAX_CHARACTERS-1'),
+	]),
+	NetEvent("Parry:Common", []),
 ]
 
 # todo: remove unnecessary ones

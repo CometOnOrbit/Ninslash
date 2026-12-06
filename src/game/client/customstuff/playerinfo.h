@@ -211,6 +211,11 @@ class CPlayerInfo
 	int m_HeldCharge;
 	int m_SeenAttackTick;
 	int64 m_HeldAnimTime;
+	float m_SpecialAttackAge;
+	bool m_SpecialWeaponHidden;
+	bool m_HarpoonEmpty;
+	int m_FrozenStartTick;
+	int m_LastCryoEmitTick;
 
 	// called from CCustomStuff
 	void Tick();

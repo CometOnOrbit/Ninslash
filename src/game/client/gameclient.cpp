@@ -1782,6 +1782,16 @@ void CGameClient::ProcessEvents()
 			if(ev->m_ClientID >= 0 && ev->m_ClientID < MAX_CHARACTERS)
 				gs_Players.AddSevered(vec2(ev->m_X, ev->m_Y), ev->m_ClientID, ev->m_Part, ev->m_Angle);
 		}
+		else if(Item.m_Type == NETEVENTTYPE_PARRY)
+		{
+			const CNetEvent_Parry *ev = (const CNetEvent_Parry *)pData;
+			gs_Players.AddParryFlash(vec2(ev->m_X, ev->m_Y));
+		}
+		else if(Item.m_Type == NETEVENTTYPE_SHATTER)
+		{
+			const CNetEvent_Shatter *ev = (const CNetEvent_Shatter *)pData;
+			gs_Players.AddShatter(vec2(ev->m_X, ev->m_Y));
+		}
 		else if(Item.m_Type == NETEVENTTYPE_DEATH)
 		{
 			CNetEvent_Death *ev = (CNetEvent_Death *)pData;

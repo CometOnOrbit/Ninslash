@@ -3,6 +3,7 @@
 
 #include <game/server/entity.h>
 #include <game/weapons/weapon_catalog.h>
+#include <game/special_weapons.h>
 #include <generated/game_data.h>
 #include <generated/protocol.h>
 
@@ -282,10 +283,23 @@ class CCharacter : public CEntity
 
 	bool UpgradeTurret(vec2 Pos, vec2 Dir, int Slot = -1);
 	bool Deathrayed() const { return m_ElectroWallCooldown > 0; }
+	void ApplyDazed(int Ticks);
+	void StartSpikedBatSwing(vec2 Dir);
+	void ApplyCryoCone(vec2 Origin, vec2 Dir, const CAttackSource &Src);
+	void ApplyFrostHit(const CAttackSource &Src);
+	bool IsHoldingFire() const { return (m_LatestInput.m_Fire & 1) != 0; }
+	void SetHarpoonVel(vec2 Vel) { m_Core.m_Vel = Vel; }
+	void MoveHarpoonTarget(vec2 NewPos)
+	{
+		m_Core.m_Pos = NewPos;
+		m_Pos = NewPos;
+		m_Core.m_Vel = vec2(0.0f, 0.0f);
+	}
 
   private:
 	void InitBody(vec2 Pos);
 	void TickNpcAI();
+	void TickSpikedBat();
 	void FillCharacterSnap(CNetObj_Character *pCharacter, int SnappingClient);
 
 	// player controlling this character; 0 for humanoid NPCs
@@ -308,6 +322,14 @@ class CCharacter : public CEntity
 	int m_MaskEffectTick;
 
 	int m_aStatus[NUM_STATUSS];
+	int m_BatSwingTick;
+	vec2 m_BatSwingDir;
+	uint64_t m_BatHitMask;
+	bool m_BatParriedThisSwing;
+	bool m_BatHitDroid;
+	SFrostState m_FrostState;
+	bool m_FrostHitThisTick;
+	int m_CryoDmgTick;
 	CAttackSource m_aStatusSource[NUM_STATUSS];
 	void UpdateCoreStatus();
 

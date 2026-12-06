@@ -43,6 +43,11 @@
 ---| 'vision_blind'
 ---| 'flail'
 ---| 'scissors'
+---| 'boomerang'
+---| 'harpoon'
+---| 'cryo'
+---| 'parry'
+---| 'sawblade'
 
 ---@class WeaponNumberCurve: table<integer, number>
 ---@class WeaponIntegerCurve: table<integer, integer>

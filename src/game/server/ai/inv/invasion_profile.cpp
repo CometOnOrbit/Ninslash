@@ -416,6 +416,61 @@ CInvasionSkinProfile BuildProfile(EInvasionSkinId Id)
 		Profile.m_TriggerLevel = 10;
 		Profile.m_ShockTicks = 8;
 		break;
+
+	case INVASION_SKIN_OUTBACKER:
+		Profile.m_Family = INVASION_FAMILY_ALIEN;
+		SetRanged(Profile, 380, 140, INVASION_MOVE_STRAFE, INVASION_TARGET_NEAREST);
+		AddPrimary(Profile, CWeaponCatalog::Static(SW_BOOMERANG));
+		SetHealth(Profile, 75, 3, 250, 0, 2, 120);
+		Profile.m_PowerLevel = 8;
+		Profile.m_ReactionTime = 3;
+		Profile.m_TriggerLevel = 10;
+		Profile.m_ShockTicks = 8;
+		break;
+
+	case INVASION_SKIN_WHALER:
+		Profile.m_Family = INVASION_FAMILY_ROBOT;
+		SetRanged(Profile, 480, 160, INVASION_MOVE_HOLD_RANGE, INVASION_TARGET_NEAREST);
+		AddPrimary(Profile, CWeaponCatalog::Static(SW_HARPOON));
+		SetHealth(Profile, 90, 4, 280, 30, 2, 160);
+		Profile.m_PowerLevel = 9;
+		Profile.m_ReactionTime = 3;
+		Profile.m_TriggerLevel = 11;
+		Profile.m_ShockTicks = 7;
+		break;
+
+	case INVASION_SKIN_FROSTBITE:
+		Profile.m_Family = INVASION_FAMILY_ROBOT;
+		SetRanged(Profile, 200, 60, INVASION_MOVE_RUSH, INVASION_TARGET_NEAREST);
+		AddPrimary(Profile, CWeaponCatalog::Static(SW_CRYO));
+		SetHealth(Profile, 85, 3, 260, 40, 2, 160);
+		Profile.m_PowerLevel = 8;
+		Profile.m_ReactionTime = 3;
+		Profile.m_TriggerLevel = 10;
+		Profile.m_ShockTicks = 7;
+		break;
+
+	case INVASION_SKIN_SLUGGER:
+		Profile.m_Family = INVASION_FAMILY_ALIEN;
+		SetRanged(Profile, 85, 30, INVASION_MOVE_RUSH, INVASION_TARGET_NEAREST);
+		AddPrimary(Profile, CWeaponCatalog::Static(SW_SPIKED_BAT));
+		SetHealth(Profile, 85, 4, 270, 20, 2, 150);
+		Profile.m_PowerLevel = 9;
+		Profile.m_ReactionTime = 2;
+		Profile.m_TriggerLevel = 10;
+		Profile.m_ShockTicks = 6;
+		break;
+
+	case INVASION_SKIN_SAWBONES:
+		Profile.m_Family = INVASION_FAMILY_CYBORG;
+		SetRanged(Profile, 450, 160, INVASION_MOVE_HOLD_RANGE, INVASION_TARGET_NEAREST);
+		AddPrimary(Profile, CWeaponCatalog::Static(SW_SAW_LAUNCHER));
+		SetHealth(Profile, 80, 3, 260, 20, 2, 150);
+		Profile.m_PowerLevel = 9;
+		Profile.m_ReactionTime = 3;
+		Profile.m_TriggerLevel = 11;
+		Profile.m_ShockTicks = 7;
+		break;
 	case INVASION_SKIN_INVALID:
 	case NUM_INVASION_SKINS:
 		break;

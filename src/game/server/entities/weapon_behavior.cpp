@@ -2,8 +2,11 @@
 #include <game/server/gamecontext.h>
 #include <game/weapons/weapon_script_runtime.h>
 
+#include "boomerang.h"
 #include "electrowall.h"
+#include "harpoon.h"
 #include "laser.h"
+#include "sawblade.h"
 #include "weapon.h"
 #include "weapon_behavior.h"
 
@@ -71,6 +74,12 @@ bool CWeaponBehaviorExecutor::Fire(CWeapon &Weapon, float *pKnockback)
 	Weapon.m_Disabled = false;
 	if(!Weapon.m_CanFire || Weapon.m_ReloadTimer > 0)
 		return false;
+	if(WeaponHasBehavior(Weapon.m_WeaponProfile.m_Definition, WEAPON_BEHAVIOR_HARPOON) &&
+	   CHarpoonBolt::OwnerHasActive(Weapon.GameWorld(), Weapon.m_Owner))
+		return false;
+	if(WeaponHasBehavior(Weapon.m_WeaponProfile.m_Definition, WEAPON_BEHAVIOR_BOOMERANG) &&
+	   CBoomerang::OwnerHasActive(Weapon.GameWorld(), Weapon.m_Owner))
+		return false;
 	const int FiringType = Weapon.m_WeaponProfile.m_Combat.m_FiringType;
 	if(FiringType == WFT_NONE)
 		return false;
@@ -112,13 +121,42 @@ bool CWeaponBehaviorExecutor::Fire(CWeapon &Weapon, float *pKnockback)
 		if(!DispatchScriptEvent(Weapon, EWeaponScriptEvent::Fire, pStableId))
 			return false;
 	}
+	else if(WeaponHasBehavior(Weapon.m_WeaponProfile.m_Definition, WEAPON_BEHAVIOR_PARRY))
+	{
+		if(CCharacter *pOwnerChar = Weapon.GameServer()->GetPlayerChar(Weapon.m_Owner))
+			pOwnerChar->StartSpikedBatSwing(Weapon.m_Direction);
+		if(Weapon.m_FireSound >= 0)
+			Weapon.GameServer()->CreateSound(Weapon.m_Pos, Weapon.m_FireSound);
+	}
+	else if(WeaponHasBehavior(Weapon.m_WeaponProfile.m_Definition, WEAPON_BEHAVIOR_SAWBLADE))
+	{
+		const vec2 Muzzle = Weapon.m_Pos + Weapon.m_Direction * 36.0f;
+		new CSawBlade(Weapon.GameWorld(), Weapon.m_Owner, Muzzle, Weapon.m_Direction, Weapon.m_WeaponSpec);
+		Weapon.GameServer()->CreateSound(Weapon.m_Pos, SOUND_GRENADE_FIRE);
+	}
+	else if(WeaponHasBehavior(Weapon.m_WeaponProfile.m_Definition, WEAPON_BEHAVIOR_HARPOON))
+	{
+		const vec2 Muzzle = Weapon.m_Pos + Weapon.m_Direction * 44.0f;
+		new CHarpoonBolt(Weapon.GameWorld(), Weapon.m_Owner, Muzzle, Weapon.m_Direction, Weapon.m_WeaponSpec);
+		Weapon.GameServer()->CreateSound(Weapon.m_Pos, SOUND_SHOTGUN_FIRE);
+	}
 	else if(FiringType == WFT_PROJECTILE || FiringType == WFT_MELEE)
 		Weapon.CreateProjectile();
 	else if(FiringType == WFT_HOLD)
 	{
 		const bool Flamer = WeaponHasBehavior(Weapon.m_WeaponProfile.m_Definition, WEAPON_BEHAVIOR_FLAMER);
+		const bool Cryo = WeaponHasBehavior(Weapon.m_WeaponProfile.m_Definition, WEAPON_BEHAVIOR_CRYO);
 		Weapon.m_TriggerTick =
 			Weapon.Server()->Tick() + Weapon.m_FireRate * (Flamer ? 2 : 1) * Weapon.Server()->TickSpeed() / 1000;
+		if(Cryo)
+		{
+			if(CCharacter *pOwnerChar = Weapon.GameServer()->GetPlayerChar(Weapon.m_Owner))
+			{
+				const vec2 Muzzle = Weapon.m_Pos + Weapon.m_Direction * 48.0f + vec2(0.0f, -12.0f);
+				pOwnerChar->ApplyCryoCone(Muzzle, Weapon.m_Direction,
+										  CAttackSource::PlayerWeapon(Weapon.m_Owner, Weapon.m_WeaponSpec));
+			}
+		}
 		if(Weapon.m_WeaponProfile.m_Definition.m_aFireSound[0])
 			Weapon.GameServer()->CreateWeaponSound(Weapon.m_Pos, Weapon.m_WeaponSpec, 0);
 		else if(Weapon.m_FireSound >= 0)
@@ -188,6 +226,12 @@ bool CWeaponBehaviorExecutor::Charge(CWeapon &Weapon)
 	if(HasScriptEvent(Weapon, EWeaponScriptEvent::Charge, &pStableId))
 		return DispatchScriptEvent(Weapon, EWeaponScriptEvent::Charge, pStableId);
 	if(!Weapon.m_CanFire || Weapon.m_ReloadTimer > 0)
+		return false;
+	if(WeaponHasBehavior(Weapon.m_WeaponProfile.m_Definition, WEAPON_BEHAVIOR_HARPOON) &&
+	   CHarpoonBolt::OwnerHasActive(Weapon.GameWorld(), Weapon.m_Owner))
+		return false;
+	if(WeaponHasBehavior(Weapon.m_WeaponProfile.m_Definition, WEAPON_BEHAVIOR_BOOMERANG) &&
+	   CBoomerang::OwnerHasActive(Weapon.GameWorld(), Weapon.m_Owner))
 		return false;
 	if(Weapon.m_UseAmmo && Weapon.m_MaxAmmo > 0 && Weapon.m_Ammo <= 0)
 	{
@@ -259,6 +303,14 @@ bool CWeaponBehaviorExecutor::ReleaseCharge(CWeapon &Weapon, float *pKnockback)
 		{
 			Weapon.m_StrikeCharge = Weapon.m_Charge;
 			Weapon.m_TriggerTick = Weapon.Server()->Tick() + FLAIL_STRIKE_TICKS;
+			Weapon.GameServer()->CreateSound(Weapon.m_Pos, SOUND_TOOL_FIRE);
+		}
+		else if(WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_BOOMERANG))
+		{
+			const float Power = mix(Weapon.m_WeaponProfile.m_Combat.m_ChargePowerMin,
+									Weapon.m_WeaponProfile.m_Combat.m_ChargePowerMax,
+									clamp(Weapon.m_Charge, 0, 100) / 100.0f);
+			new CBoomerang(Weapon.GameWorld(), Weapon.m_Owner, Weapon.m_Pos, Weapon.m_Direction, Power, Weapon.m_WeaponSpec);
 			Weapon.GameServer()->CreateSound(Weapon.m_Pos, SOUND_TOOL_FIRE);
 		}
 		else

@@ -1,12 +1,14 @@
 #include <engine/shared/config.h>
 #include <game/flail.h>
 #include <game/scissors.h>
+#include <game/special_weapons.h>
 #include <game/weapons/weapons.h>
 
 #include "ai.h"
 #include "entities/pickup.h"
 #include "entities/weapon.h"
 #include "entities/character.h"
+#include "entities/projectile.h"
 #include "entities/droid.h"
 #include "entities/building.h"
 #include "entities/staticlaser.h"
@@ -1984,19 +1986,48 @@ void CAI::Tick()
 	// Re-fetch active weapon in case DoBehavior/UseItems/AutoWeaponChange swapped or dropped it.
 	pWeapon = Player()->GetCharacter() ? Player()->GetCharacter()->GetWeapon() : 0;
 
-	// Flails and scissors let go once the hit would land on the target instead of on the random timer.
+	// Flails, scissors, and boomerangs let go once the hit would land on the target instead of on the random timer.
 	if(HoldAttack && pWeapon && Player()->GetCharacter() && m_pTargetPlayer && m_pTargetPlayer->GetCharacter())
 	{
 		const CWeaponDefinition &Definition = pWeapon->GetWeaponProfile().m_Definition;
 		const int Charge = pWeapon->GetCharge();
 		const float Dist = distance(m_pTargetPlayer->GetCharacter()->m_Pos, Player()->GetCharacter()->m_Pos);
+		const float BoomPower = mix(BOOMERANG_CHARGE_MIN, BOOMERANG_CHARGE_MAX, clamp(Charge, 0, 100) / 100.0f);
+		const float BoomR = BoomerangRange(BoomPower);
 		if((WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_FLAIL) && Charge >= FLAIL_AI_MIN_CHARGE &&
 			   absolute(Dist - FlailReach(Charge)) < 40.0f) ||
 			(WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_SCISSORS) && Charge >= SCISSORS_AI_MIN_CHARGE &&
-				Dist < SCISSORS_REACH + 40.0f))
+				Dist < SCISSORS_REACH + 40.0f) ||
+			(WeaponHasBehavior(Definition, WEAPON_BEHAVIOR_BOOMERANG) && Charge >= 15 &&
+				Dist >= BoomR * 0.6f && Dist <= BoomR * 0.95f))
 		{
 			m_Attack = 0;
 			m_ChargeStartTick = 0;
+		}
+	}
+
+	// Spiked bat AI: swing to parry any incoming enemy projectile within 120 units
+	if(pWeapon && Player()->GetCharacter() &&
+	   WeaponHasBehavior(pWeapon->GetWeaponProfile().m_Definition, WEAPON_BEHAVIOR_PARRY))
+	{
+		CCharacter *pSelf = Player()->GetCharacter();
+		for(CProjectile *pProj = (CProjectile *)GameServer()->m_World.FindFirst(CGameWorld::ENTTYPE_PROJECTILE);
+			pProj;
+			pProj = (CProjectile *)pProj->TypeNext())
+		{
+			if(pProj->IsParried() || pProj->Owner() == pSelf->CoreIndex())
+				continue;
+			const CCharacter *pOwner = GameServer()->GetPlayerChar(pProj->Owner());
+			if(pOwner && pOwner->m_IsBot == pSelf->m_IsBot && GameServer()->m_pController->IsCoop())
+				continue;
+			const vec2 ToMe = pSelf->m_Pos - pProj->CurrentPos();
+			const float D = length(ToMe);
+			if(D > 1.0f && D < 120.0f && dot(pProj->CurrentVel(), ToMe) > 0.0f)
+			{
+				m_Direction = normalize(-ToMe);
+				m_Attack = 1;
+				break;
+			}
 		}
 	}
 

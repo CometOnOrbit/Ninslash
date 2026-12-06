@@ -529,7 +529,7 @@ void CHud::RenderObjective()
 		else if(Quest == QUEST_SURVIVEWAVETIME || Quest == QUEST_DEFEND || Quest == QUEST_HOLD_ZONE)
 			str_format(aDetail, sizeof(aDetail), "%d %s", QuestProgressCounter, Localize("seconds remaining"));
 		else if(Quest == QUEST_PUSH_FORWARD)
-			str_format(aDetail, sizeof(aDetail), "%d %s", QuestProgressCounter, Localize("forward points remaining"));
+			str_format(aDetail, sizeof(aDetail), "%d %s", QuestProgressCounter, Localize("cores remaining"));
 		else if(Quest == QUEST_ACTIVATE_SWITCHES || Quest == QUEST_FIND_SWITCH)
 			str_format(aDetail, sizeof(aDetail), "%d %s", QuestProgressCounter, Localize("switches remaining"));
 		else if(Quest == QUEST_EXTRACT && ExtractStage == 0)

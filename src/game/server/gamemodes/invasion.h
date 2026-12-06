@@ -148,10 +148,12 @@ class CGameControllerInvasion : public IGameController
 	int m_MapTemplate;
 	int m_MapBiome;
 	vec2 m_aPushPoints[INV_MAX_PUSH_POINTS];
+	class CBuilding *m_apPushCores[INV_MAX_PUSH_POINTS];
 	int m_PushPointCount;
 	int m_PushCompletedMask;
 	int m_PushActiveMask;
 	int m_PushPointEndTick;
+	int m_PushReinforceTick;
 	bool m_PushForwardActive;
 	bool m_PushParallel;
 
@@ -171,7 +173,7 @@ class CGameControllerInvasion : public IGameController
 	void DebugBossEncounter() { ChangeQuest(QUEST_KILL_BOSS, 0.1f); }
 	void DebugPurgeTeesQuest() { ChangeQuest(QUEST_PURGE_TEES, 0.1f); }
 	void DebugBossState(char *pBuffer, int Size);
-	void DebugMakeCarrier(class CCharacter *pBot, bool Scissors);
+	void DebugMakeCarrier(class CCharacter *pBot, int CarrierWeapon);
 #endif
 	CGameControllerInvasion(class CGameContext *pGameServer);
 	virtual ~CGameControllerInvasion();
